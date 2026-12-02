@@ -60,6 +60,10 @@ if python3 -c 'import pygments' 2>/dev/null; then
   has   "{.diff} keeps lexer state across lines" "$html" '<span class="diff-marker">+</span><span class="tok-k">echo</span>'
   # A marker-only first line must not shift the markers onto the wrong code.
   has   "{.diff} leading marker-only line keeps alignment" "$html" '<span class="line diff remove" style="--indent:1"><span class="diff-marker">-</span><span class="tok-nx">old</span>'
+  printf '```crv\n{$product}: Carve\n\n::youtube[ID]{title=T}\n```\n' > "$WORK/late-forms.crv"
+  "$HERE/crv2pdf.sh" "$WORK/late-forms.crv" "$WORK/late-forms.html" --html >/dev/null 2>&1
+  has   "crv snippet name is a variable"   "$WORK/late-forms.html" '<span class="tok-nv">$product</span>'
+  has   "crv leaf extension line is read"  "$WORK/late-forms.html" '<span class="tok-p">::</span><span class="tok-nf">youtube</span>'
   printf '{#lst .diff}\n```js\n-a\n+b\n```\n^ Listing #: Captioned diff\n' > "$WORK/diff-caption.crv"
   "$HERE/crv2pdf.sh" "$WORK/diff-caption.crv" "$WORK/diff-caption.html" --html >/dev/null 2>&1
   has   "captioned {.diff} listing is presented" "$WORK/diff-caption.html" '<span class="line diff add"'
