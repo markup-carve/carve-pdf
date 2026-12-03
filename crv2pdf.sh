@@ -232,7 +232,7 @@ build_one() {  # build_one <input.crv> <output>
   local asset_base=(); [ "$FORMAT" != "html" ] || asset_base=(--asset-base "$out")
   local theme_args=(); [ -z "$THEME_CONFIG" ] || theme_args=(--theme-config "$THEME_CONFIG")
   python3 "$LIB/wrap.py" ${mode[@]+"${mode[@]}"} ${WRAP_ARGS[@]+"${WRAP_ARGS[@]}"} \
-    --footer-out "$WORK/footer" --header-out "$WORK/header" --css-deps-out "$WORK/css-deps" \
+    --footer-out "$WORK/footer" --header-out "$WORK/header" --css-deps-out "$WORK/css-deps" --source-name "$in" \
     ${asset_base[@]+"${asset_base[@]}"} ${theme_args[@]+"${theme_args[@]}"} ${custom[@]+"${custom[@]}"} \
     "$WORK/frag" "$WORK/meta.json" "$srcdir" "$WORK/doc.html" \
     "$THEMES/carve-css/tokens.css" "$THEMES/carve-css/core.css" \
@@ -248,14 +248,11 @@ build_one() {  # build_one <input.crv> <output>
   # Images may come from the input's directory, or the include root when one is set.
   local allow=(--allow-dir "$srcdir")
   if [ -n "$INCLUDE_ROOT" ]; then allow+=(--allow-dir "$INCLUDE_ROOT"); fi
-  allow+=(--allow-dir "$(dirname "$THEME_CSS")")
-  [ ! -f "$project_css" ] || allow+=(--allow-dir "$project_root")
-  for cssfile in "${CSS_FILES[@]}"; do allow+=(--allow-dir "$(dirname "$cssfile")"); done
   while IFS= read -r cssdep; do
-    [ -z "$cssdep" ] || allow+=(--allow-dir "$(dirname "$cssdep")")
+    [ -z "$cssdep" ] || allow+=(--allow-file "$cssdep")
   done < "$WORK/css-deps"
   allow+=(${PRINT_ARGS[@]+"${PRINT_ARGS[@]}"})
-  local author; author="$(python3 -c 'import json,sys; a=json.load(open(sys.argv[1])).get("author"); print(", ".join(map(str,a)) if isinstance(a,list) else (a or ""))' "$WORK/meta.json")"
+  local author; author="$(python3 -c 'import json,sys; a=json.load(open(sys.argv[1])).get("author"); fmt=lambda x: str(x).lower() if isinstance(x,bool) else str(x); print(", ".join(map(fmt,a)) if isinstance(a,list) and all(isinstance(x,(str,int,float,bool)) for x in a) else (fmt(a) if isinstance(a,(str,int,float,bool)) else ""))' "$WORK/meta.json")"
   if [ -n "$author" ]; then allow+=(--author "$author"); fi
 
   local footer; footer="$(cat "$WORK/footer")"
@@ -278,7 +275,7 @@ build_one() {  # build_one <input.crv> <output>
 
 out_for() {  # out_for <input> -> derived output path
   local in="$1" base
-  base="$(basename "${in%.*}").$FORMAT"
+  base="$(basename "$in")"; case "$base" in .*.*|?*.*) base="${base%.*}";; esac; base="$base.$FORMAT"
   if [ -n "$OUT_DIR" ]; then mkdir -p "$OUT_DIR"; echo "$OUT_DIR/$base";
   else echo "$(dirname "$in")/$base"; fi
 }
@@ -367,6 +364,19 @@ fi
 
 # --- batch mode -------------------------------------------------------------
 if [ "$BATCH" = "1" ]; then
+  if [ -n "$OUT_DIR" ]; then
+    seen_names=(); seen_inputs=()
+    for in in "${POS[@]}"; do
+      name="$(basename "$in")"; case "$name" in .*.*|?*.*) name="${name%.*}";; esac; name="$name.$FORMAT"
+      for i in "${!seen_names[@]}"; do
+        if [ "${seen_names[$i]}" = "$name" ]; then
+          echo "crv2pdf: output collision: ${seen_inputs[$i]} and $in both write $OUT_DIR/$name" >&2
+          exit 2
+        fi
+      done
+      seen_names+=("$name"); seen_inputs+=("$in")
+    done
+  fi
   rc=0
   for in in "${POS[@]}"; do
     build_one "$in" "$(out_for "$in")" || rc=1
@@ -376,5 +386,5 @@ fi
 
 # --- single-file mode -------------------------------------------------------
 IN="${POS[0]}"
-OUT="${POS[1]:-${IN%.*}.$FORMAT}"
+OUT="${POS[1]:-$(out_for "$IN")}"
 build_one "$IN" "$OUT"

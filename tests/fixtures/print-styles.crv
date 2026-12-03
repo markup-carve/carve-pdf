@@ -48,6 +48,8 @@ Before the page break.
 
 After the page break.
 
+Lead in to the table.
+
 |= Item |= Qty |
 | Apple | 12 |
 
@@ -101,7 +103,9 @@ A section that ends in a break.
 
 == Section B
 
-The next section starts a new page, so the break above it is dropped.
+The section follows the preceding content unless an explicit page break is present.
+
+Lead in to the diagram.
 
 ```mermaid
 sequenceDiagram
@@ -153,3 +157,14 @@ value = 1  <1>
 ```
 
 [^n]: The note.
+
+:: Term
+: Definition
+
+Literal prose delimiter \\(not math\\) stays text.
+
+Lead in to the chart.
+
+```chart
+{"type":"bar","data":{"labels":["A"],"datasets":[{"data":[1]}]}}
+```

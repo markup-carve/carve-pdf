@@ -62,6 +62,18 @@ for name, (color, weight, style) in palette.items():
     got = d["carveTokens"].get(name)
     v(got is not None and (got["color"], got["weight"], got["style"]) == (color, weight, style),
       f"carve fence {name} follows the syntax palette ({got})")
+v(d["calloutIndent"] == "0px", f"a code callout badge stays inside its line ({d['calloutIndent']})")
+v(d["definitionBreak"] == "avoid", "definition terms stay with their definitions")
+v(d["tableBreak"] == "auto" and d["rowBreak"] == "avoid", "long tables split between whole rows")
+v(d["headerWrap"] == {"overflowWrap": "break-word", "wordBreak": "normal", "hyphens": "auto"},
+  f"table headings break at words when possible ({d['headerWrap']})")
+for lead in d["leadIns"]:
+    v(lead["found"] and lead["breakAfter"] == "avoid", f"lead-in stays with {lead['selector']} ({lead})")
+if d["chartLibrary"]:
+    v(d["chartCanvas"] > 0, "Chart.js draws inside its chart container")
+else:
+    out.append("SKIP\tChart.js is not installed - charts are UNMEASURED")
+v('\\(not math\\)' in d["literalMath"] and 'katex' not in d["literalMath"], "literal math delimiters in prose stay literal")
 v(d["diffMarkerIndent"] == "0px", f"a diff marker stays inside its line ({d['diffMarkerIndent']})")
 note_hrs = [h for h in d["hrs"] if h["inEndnotes"]]
 v(body_hrs and all(h["display"] != "none" for h in body_hrs), f"every thematic break prints ({body_hrs})")

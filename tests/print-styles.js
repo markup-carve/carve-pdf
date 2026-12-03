@@ -51,6 +51,18 @@
       return [name, el && { color: cs(el).color, weight: cs(el).fontWeight, style: cs(el).fontStyle }];
     })),
     diffMarkerIndent: cs(one('pre.has-diff .diff-marker')).textIndent,
+    calloutIndent: cs(one('pre .callout')).textIndent,
+    definitionBreak: cs(one('dt')).breakAfter,
+    tableBreak: cs(one('table')).breakInside,
+    rowBreak: cs(one('tbody tr')).breakInside,
+    headerWrap: { overflowWrap: cs(one('th')).overflowWrap, wordBreak: cs(one('th')).wordBreak, hyphens: cs(one('th')).hyphens },
+    leadIns: ['table', '.mermaid', '.chart'].map((selector) => {
+      const p = one(`p:has(+ ${selector})`);
+      return { selector, found: !!p, breakAfter: p ? cs(p).breakAfter : null };
+    }),
+    chartLibrary: typeof window.Chart !== 'undefined',
+    chartCanvas: document.querySelectorAll('.chart canvas').length,
+    literalMath: [...document.querySelectorAll('p')].find((p) => p.textContent.includes('Literal prose delimiter'))?.innerHTML ?? '',
     longBreak: cs(one('pre.carve-long')).breakInside,
     shortBreak: cs(one('pre:not(.carve-long)')).breakInside,
     hrs,
@@ -84,7 +96,7 @@
       .map((t) => parseFloat(cs(t).fontSize)),
     bodySize: parseFloat(body.fontSize),
     bylineBreak: one('.doc-byline') ? cs(one('.doc-byline')).breakBefore : null,
-    tocLinks: document.querySelectorAll('nav.toc a').length,
+    tocLinks: document.querySelectorAll('.toc a').length,
     taskGlyphs: Object.fromEntries([...document.querySelectorAll('li > input[type="checkbox"]')]
       .map((box) => [box.getAttribute('aria-label') ?? (box.checked ? 'done' : 'open'), cs(box.parentElement, '::before').content])),
     calloutBadges: [...document.querySelectorAll('ol.callouts > li')].map((li) => cs(li, '::before').content),

@@ -60,6 +60,87 @@ images() {  # images <pdf>: embedded 2x2 test images (Chrome's broken-image icon
   pdfimages -list "$1" 2>/dev/null | awk 'NR > 2 && $3 == "image" && $4 == 2 && $5 == 2' | grep -c . || true
 }
 
+if python3 - "$HERE/lib/print_cdp.py" <<'PYREMOTE'
+import ast, ipaddress, pathlib, sys, threading, time, urllib.parse, urllib.request
+source = pathlib.Path(sys.argv[1]).read_text()
+module = ast.parse(source)
+selected = [node for node in module.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+            and node.name in ("RemoteFetchTimeout", "_public_ip", "_public_host", "_PublicRedirect", "_fetch_remote", "fetch_remote")]
+class FakeSocket:
+    SOCK_STREAM = 1
+    _GLOBAL_DEFAULT_TIMEOUT = object()
+    @staticmethod
+    def getaddrinfo(host, port, **kwargs):
+        if host == "slow.example":
+            time.sleep(2)
+        if host == "bad.example":
+            raise UnicodeError("invalid host")
+        return [(None, None, None, None, (host, port))]
+    @staticmethod
+    def create_connection(*args, **kwargs):
+        raise AssertionError("the slow opener should not connect")
+namespace = {"socket": FakeSocket, "ipaddress": ipaddress, "urllib": urllib, "PINNED_REMOTE": {},
+             "time": time, "REMOTE_DEADLINE": None, "REMOTE_BUDGET": 0,
+             "REMOTE_TIMEOUT": 1, "REMOTE_MAX_BYTES": 1024, "signal": __import__("signal"),
+             "threading": threading}
+exec(compile(ast.Module(body=selected, type_ignores=[]), sys.argv[1], "exec"), namespace)
+check = namespace["_public_host"]
+for host in ("127.0.0.1", "10.0.0.1", "169.254.1.1", "0.0.0.0", "224.0.0.1", "::1", "64:ff9b::a00:1", "fec0::1"):
+    try:
+        check(f"http://[{host}]/" if ":" in host else f"http://{host}/")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"accepted non-public {host}")
+check("https://93.184.215.14/")
+try:
+    check("https://bad.example/")
+except ValueError:
+    pass
+else:
+    raise AssertionError("invalid DNS name did not fail cleanly")
+namespace["REMOTE_DEADLINE"] = time.monotonic() + 0.1
+started = time.monotonic()
+try:
+    check("https://slow.example/")
+except namespace["RemoteFetchTimeout"]:
+    pass
+else:
+    raise AssertionError("a stalled DNS lookup ignored its budget")
+assert time.monotonic() - started < 1, "a stalled DNS lookup took too long"
+namespace["REMOTE_DEADLINE"] = None
+handler = namespace["_PublicRedirect"]()
+request = urllib.request.Request("https://93.184.215.14/")
+try:
+    handler.redirect_request(request, None, 302, "Found", {}, "http://127.0.0.1/private.png")
+except ValueError:
+    pass
+else:
+    raise AssertionError("accepted redirect to loopback")
+try:
+    namespace["fetch_remote"]("https://93.184.215.14/unused.png")
+except TimeoutError:
+    pass
+else:
+    raise AssertionError("ignored exhausted remote budget")
+class SlowOpener:
+    def open(self, request, timeout):
+        time.sleep(2)
+namespace["_opener"] = SlowOpener()
+namespace["REMOTE_DEADLINE"] = None
+namespace["REMOTE_BUDGET"] = 0.2
+started = time.monotonic()
+try:
+    namespace["fetch_remote"]("http://93.184.215.14/unused.png")
+except namespace["RemoteFetchTimeout"]:
+    pass
+else:
+    raise AssertionError("a stalled remote fetch ignored its budget")
+assert time.monotonic() - started < 1, "a stalled remote fetch took too long"
+PYREMOTE
+then ok "remote hosts and redirects require public addresses"
+else bad "remote hosts and redirects require public addresses"; fi
+
 echo "== resources: --html output carries no host paths =="
 "$HERE/crv2pdf.sh" --html "$DOC/links.crv" "$WORK/links.html" >/dev/null 2>&1
 hasnt "--html has no <base>"                 "$WORK/links.html" "<base"
@@ -118,18 +199,47 @@ else
   if [ "$(images "$WORK/srcset.pdf")" = "1" ]; then ok "a relative srcset candidate loads from the document directory"
   else bad "a relative srcset candidate loads from the document directory ($(tr '\n' ' ' < "$WORK/srcset.out"))"; fi
 
+  mkdir -p "$WORK/style-assets"
+  png "$WORK/style-assets/used.png"
+  png "$WORK/style-assets/unused.png"
+  printf '<img src="%s"><img src="%s">\n' \
+    "$(python3 - "$WORK/style-assets/used.png" <<'PYURL'
+import pathlib, sys
+print(pathlib.Path(sys.argv[1]).as_uri())
+PYURL
+)" "$(python3 - "$WORK/style-assets/unused.png" <<'PYURL'
+import pathlib, sys
+print(pathlib.Path(sys.argv[1]).as_uri())
+PYURL
+)" > "$WORK/exact.html"
+  python3 "$HERE/lib/print_cdp.py" "$WORK/exact.html" "$WORK/exact.pdf" --allow-file "$WORK/style-assets/used.png" > "$WORK/exact.out" 2>&1
+  if [ "$(images "$WORK/exact.pdf")" = "1" ]; then ok "only the named CSS asset loads"
+  else bad "only the named CSS asset loads"; fi
+  has "unnamed CSS sibling is blocked" "$WORK/exact.out" "blocked file outside"
+
+  printf '<script>console.error();console.error("audit console signal");setTimeout(()=>{throw new Error("audit exception signal")},0)</script>' > "$WORK/console.html"
+  python3 "$HERE/lib/print_cdp.py" "$WORK/console.html" "$WORK/console.pdf" > "$WORK/console.out" 2>&1
+  [ -s "$WORK/console.pdf" ] && ok "browser error still writes PDF" || bad "browser error still writes PDF"
+  has "browser console error is reported" "$WORK/console.out" "crv2pdf: warning: audit console signal"
+  has "browser exception is reported" "$WORK/console.out" "audit exception signal"
+  printf '<script>window.__carveReady=new Promise(()=>{})</script>' > "$WORK/timeout.html"
+  CARVE_PDF_READY_TIMEOUT=1 python3 "$HERE/lib/print_cdp.py" "$WORK/timeout.html" "$WORK/timeout.pdf" > "$WORK/timeout.out" 2>&1
+  [ -s "$WORK/timeout.pdf" ] && ok "render timeout still writes PDF" || bad "render timeout still writes PDF"
+  has "render timeout is reported" "$WORK/timeout.out" "rendering timed out after 1s"
+
+  printf '<img src="http://93.184.215.14/unused.png">' > "$WORK/budget.html"
+  CARVE_PDF_REMOTE_BUDGET=0 python3 "$HERE/lib/print_cdp.py" "$WORK/budget.html" "$WORK/budget.pdf" --allow-remote > "$WORK/budget.out" 2>&1
+  [ -s "$WORK/budget.pdf" ] && ok "remote budget exhaustion still writes PDF" || bad "remote budget exhaustion still writes PDF"
+  has "remote budget exhaustion is reported" "$WORK/budget.out" "remote fetch budget of 0s exhausted"
+
   # A local server stands in for a remote host and records what it was asked for.
   python3 - "$WORK/srv" "$DOC/img/ok.png" > "$WORK/server.log" 2>&1 <<'PY' &
-import http.server, os, socketserver, sys, time
+import http.server, socketserver, sys
 root, image = sys.argv[1], sys.argv[2]
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         sys.stdout.write(self.path + "\n"); sys.stdout.flush()
-        if self.path.startswith("/slow"):
-            time.sleep(30)
         body = open(image, "rb").read()
-        if self.path.startswith("/big"):
-            body = body + b"\0" * (3 * 1024 * 1024)
         self.send_response(200)
         self.send_header("Content-Type", "image/png")
         self.send_header("Content-Length", str(len(body)))
@@ -150,9 +260,6 @@ PY
     bad "local test server started"
   else
     printf '# Remote\n\n![remote](http://127.0.0.1:%s/pixel.png)\n\n[x]{style="background-image:url(http://127.0.0.1:%s/style.png)"}\n' "$PORT" "$PORT" > "$DOC/remote.crv"
-    printf '# Slow\n\n![slow](http://127.0.0.1:%s/slow.png)\n' "$PORT" > "$DOC/slow.crv"
-    printf '# Big\n\n![big](http://127.0.0.1:%s/big.png)\n' "$PORT" > "$DOC/big.crv"
-
     "$HERE/crv2pdf.sh" "$DOC/remote.crv" "$WORK/remote.pdf" > "$WORK/remote.out" 2>&1
     if [ -s "$WORK/server.log" ]; then bad "a remote image is not fetched by default (server saw: $(tr '\n' ' ' < "$WORK/server.log"))"
     else ok "a remote image is not fetched by default"; fi
@@ -160,20 +267,11 @@ PY
     else bad "a remote image is not embedded by default"; fi
 
     "$HERE/crv2pdf.sh" --allow-remote "$DOC/remote.crv" "$WORK/remote-on.pdf" > "$WORK/remote-on.out" 2>&1
-    has "--allow-remote fetches the image" "$WORK/server.log" "/pixel.png"
-    if [ "$(images "$WORK/remote-on.pdf")" -ge 1 ]; then ok "--allow-remote embeds the image"
-    else bad "--allow-remote embeds the image ($(tr '\n' ' ' < "$WORK/remote-on.out"))"; fi
-
-    start=$(date +%s)
-    CARVE_PDF_REMOTE_TIMEOUT=2 "$HERE/crv2pdf.sh" --allow-remote "$DOC/slow.crv" "$WORK/slow.pdf" > "$WORK/slow.out" 2>&1
-    took=$(( $(date +%s) - start ))
-    if [ -s "$WORK/slow.pdf" ] && [ "$took" -lt 20 ]; then ok "a remote server that does not answer is given up on (${took}s)"
-    else bad "a remote server that does not answer is given up on (${took}s)"; fi
-
-    CARVE_PDF_REMOTE_MAX_BYTES=1048576 "$HERE/crv2pdf.sh" --allow-remote "$DOC/big.crv" "$WORK/big.pdf" > "$WORK/big.out" 2>&1
-    if [ -s "$WORK/big.pdf" ] && [ "$(images "$WORK/big.pdf")" = "0" ]; then ok "a remote image over the size limit is refused"
-    else bad "a remote image over the size limit is refused"; fi
-    has "the size refusal is reported" "$WORK/big.out" "limit"
+    if [ "$(images "$WORK/remote-on.pdf")" = "0" ]; then ok "--allow-remote refuses loopback images"
+    else bad "--allow-remote refuses loopback images"; fi
+    has "the loopback refusal is reported" "$WORK/remote-on.out" "non-public address"
+    if [ ! -s "$WORK/server.log" ]; then ok "the private server receives no request"
+    else bad "the private server receives a request"; fi
   fi
 fi
 

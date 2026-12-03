@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Assemble a print-ready HTML document from a Carve HTML fragment + metadata.
 
-Usage: wrap.py [--print] [--link-base URL] [--asset-base FILE] [--theme-config FILE]
+Usage: wrap.py [--print] [--link-base URL] [--asset-base FILE] [--source-name FILE] [--theme-config FILE]
                [--custom-css FILE]... <fragment.html> <meta.json> <base_dir> <out.html> <css...>
 
 <meta.json> is the frontmatter as JSON (produced by meta.py).
@@ -29,7 +29,7 @@ from urllib.parse import quote as url_quote, unquote, urljoin, urlsplit
 import assets
 import locale_labels
 
-USAGE = "usage: wrap.py [--print] [--link-base URL] [--asset-base FILE] [--theme-config FILE] [--custom-css FILE]... <fragment.html> <meta.json> <base_dir> <out.html> <css...>"
+USAGE = "usage: wrap.py [--print] [--link-base URL] [--asset-base FILE] [--source-name FILE] [--theme-config FILE] [--custom-css FILE]... <fragment.html> <meta.json> <base_dir> <out.html> <css...>"
 PRINT = False
 LINK_BASE = None
 THEME_CONFIG = None
@@ -38,6 +38,7 @@ HEADER_OUT = None
 CUSTOM_CSS = []
 CSS_DEPS_OUT = None
 ASSET_BASE = None
+SOURCE_NAME = None
 positional = []
 argv = sys.argv[1:]
 while argv:
@@ -58,6 +59,8 @@ while argv:
         CUSTOM_CSS.append(Path(argv.pop(0))) if argv else sys.exit(USAGE)
     elif arg == "--css-deps-out":
         CSS_DEPS_OUT = Path(argv.pop(0)) if argv else sys.exit(USAGE)
+    elif arg == "--source-name":
+        SOURCE_NAME = Path(argv.pop(0)).stem if argv else sys.exit(USAGE)
     elif arg == "--asset-base":
         ASSET_BASE = Path(argv.pop(0)) if argv else sys.exit(USAGE)
     else:
@@ -413,13 +416,6 @@ def mark_paren_lists(fragment_html: str) -> str:
 fragment = mark_paren_lists(fragment)
 
 
-# carve-php emits a ```math fence as bare TeX in a <pre>; KaTeX's auto-render
-# skips <pre> and needs the display delimiters, both of which carve-js writes.
-MATH_FENCE = re.compile(
-    r'<pre(?P<attrs>[^>]*\bclass="(?=[^"]*\bmath\b)(?=[^"]*\bdisplay\b)[^"]*"[^>]*)>(?!\s*\\\[)(?P<tex>.*?)</pre>',
-    re.DOTALL,
-)
-fragment = MATH_FENCE.sub(lambda m: f'<div{m.group("attrs")}>\\[{m.group("tex")}\\]</div>', fragment)
 # A captioned listing carries its attributes on the <figure>, so `{.diff}` lands there.
 DIFF_FIGURE = re.compile(r'(<figure\b[^>]*\bclass="(?:[^"]*\s)?diff(?:\s[^"]*)?"[^>]*>\s*)<pre\b([^>]*)>')
 fragment = DIFF_FIGURE.sub(lambda m: f'{m.group(1)}<pre{with_class(m.group(2), "diff")}>', fragment)
@@ -432,6 +428,38 @@ try:
     meta = json.loads(meta_path.read_text(encoding="utf-8") or "{}")
 except Exception:
     meta = {}
+if not isinstance(meta, dict):
+    meta = {}
+
+
+def scalar_text(value):
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def metadata_text(key):
+    value = meta.get(key)
+    if value is None:
+        print(f"wrap.py: warning: ignoring {key}: expected scalar values", file=sys.stderr)
+        return None
+    if isinstance(value, list):
+        if all(isinstance(item, (str, int, float, bool)) for item in value):
+            value = ", ".join(scalar_text(item) for item in value)
+        else:
+            print(f"wrap.py: warning: ignoring {key}: expected scalar values", file=sys.stderr)
+            return None
+    elif not isinstance(value, (str, int, float, bool)):
+        print(f"wrap.py: warning: ignoring {key}: expected scalar values", file=sys.stderr)
+        return None
+    return scalar_text(value)
+
+
+for key in ("title", "author", "date", "kicker", "tags", "footer", "description"):
+    if key in meta:
+        value = metadata_text(key)
+        if value is None:
+            del meta[key]
+        else:
+            meta[key] = value
 
 
 CSS_DEPENDENCIES = set()
@@ -811,9 +839,9 @@ def client_assets():
             lib_scripts.append(f"<script>{(root / 'katex.min.js').read_text(encoding='utf-8')}</script>")
             lib_scripts.append(f"<script>{(root / 'contrib' / 'auto-render.min.js').read_text(encoding='utf-8')}</script>")
             init_steps.append(
-                "renderMathInElement(document.body,{delimiters:["
+                "document.querySelectorAll('.math.inline,.math.display').forEach(function(el){renderMathInElement(el,{delimiters:["
                 "{left:'\\\\[',right:'\\\\]',display:true},"
-                "{left:'\\\\(',right:'\\\\)',display:false}],throwOnError:false});"
+                "{left:'\\\\(',right:'\\\\)',display:false}],throwOnError:true});});"
             )
 
     # Mermaid (diagrams) - async render to SVG
@@ -839,14 +867,13 @@ def client_assets():
         if src:
             lib_scripts.append(f"<script>{src.read_text(encoding='utf-8')}</script>")
             init_steps.append(
-                # Carve 0.2 writes the config as a JSON script inside div.chart; 0.1 wrote it as the text of pre.chart.
-                "document.querySelectorAll('pre.chart,div.chart').forEach(function(el){"
-                "var cfg;try{cfg=JSON.parse(el.textContent);}catch(e){return;}"
+                "document.querySelectorAll('div.chart').forEach(function(el){"
+                "var cfg;try{cfg=JSON.parse(el.textContent);}catch(e){console.error(e);return;}"
                 "cfg.options=Object.assign({},cfg.options||{});"
                 "cfg.options.responsive=false;cfg.options.animation=false;"
                 "var cv=document.createElement('canvas');cv.width=680;cv.height=360;"
                 "cv.style.cssText='display:block;margin:0 auto 14px;max-width:100%';"
-                "el.replaceWith(cv);if(window.Chart)new Chart(cv.getContext('2d'),cfg);});"
+                "el.replaceChildren(cv);if(window.Chart)new Chart(cv.getContext('2d'),cfg);});"
                 "await new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r);});});"
             )
 
@@ -865,15 +892,17 @@ def client_assets():
 client_head, client_body = client_assets()
 
 
-title = meta.get("title") or "Carve document"
+heading = next((match for match in re.finditer(r"<h[1-6]\b(?P<attrs>[^>]*)>(?P<body>.*?)</h[1-6]>", fragment, re.DOTALL | re.IGNORECASE)
+                if not re.search(r'class="[^"]*\b(?:tabs-label|code-group-label)\b', match.group("attrs"))), None)
+heading_body = re.sub(r'<a\b[^>]*role="doc-noteref"[^>]*>.*?</a>', "", heading.group("body"), flags=re.DOTALL) if heading else ""
+heading_text = html.unescape(re.sub(r"<[^>]*>", "", heading_body)).strip()
+title = meta.get("title") or heading_text or SOURCE_NAME or "Carve document"
 
 # kicker: explicit key, else uppercased tags, else nothing
 kicker = meta.get("kicker")
 if not kicker:
     tags = meta.get("tags")
-    if isinstance(tags, list) and tags:
-        kicker = " · ".join(t.upper() for t in tags[:4])
-    elif isinstance(tags, str) and tags:
+    if tags:
         kicker = tags.upper()
 
 header = ""
