@@ -60,6 +60,7 @@
       const p = one(`p:has(+ ${selector})`);
       return { selector, found: !!p, breakAfter: p ? cs(p).breakAfter : null };
     }),
+    chartLibrary: typeof window.Chart !== 'undefined',
     chartCanvas: document.querySelectorAll('.chart canvas').length,
     literalMath: [...document.querySelectorAll('p')].find((p) => p.textContent.includes('Literal prose delimiter'))?.innerHTML ?? '',
     longBreak: cs(one('pre.carve-long')).breakInside,

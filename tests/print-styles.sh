@@ -69,7 +69,10 @@ v(d["headerWrap"] == {"overflowWrap": "break-word", "wordBreak": "normal", "hyph
   f"table headings break at words when possible ({d['headerWrap']})")
 for lead in d["leadIns"]:
     v(lead["found"] and lead["breakAfter"] == "avoid", f"lead-in stays with {lead['selector']} ({lead})")
-v(d["chartCanvas"] > 0, "Chart.js draws inside its chart container")
+if d["chartLibrary"]:
+    v(d["chartCanvas"] > 0, "Chart.js draws inside its chart container")
+else:
+    out.append("SKIP\tChart.js is not installed - charts are UNMEASURED")
 v('\\(not math\\)' in d["literalMath"] and 'katex' not in d["literalMath"], "literal math delimiters in prose stay literal")
 v(d["diffMarkerIndent"] == "0px", f"a diff marker stays inside its line ({d['diffMarkerIndent']})")
 note_hrs = [h for h in d["hrs"] if h["inEndnotes"]]

@@ -182,3 +182,8 @@ runs:
         fi
         pdftotext -v 2>&1 | head -1
         google-chrome --version
+
+    - name: Install the client-side renderers
+      if: inputs.browser-gates == 'true'
+      shell: bash
+      run: mkdir -p _deps/js && npm install --prefix _deps/js --no-audit --no-fund katex@0.19.1 mermaid@12.4.1 chart.js@4.6.2
