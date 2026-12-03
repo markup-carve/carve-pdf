@@ -9,14 +9,12 @@
   const one = (sel) => document.querySelector(sel);
   const body = cs(document.body);
 
-  const startsPage = (el) => !!el && el.tagName === 'SECTION' && el.firstElementChild?.tagName === 'H2';
   const hrs = [...document.querySelectorAll('hr')].map((hr) => ({
     inEndnotes: !!hr.closest('[role="doc-endnotes"]'),
-    beforePageBreak: startsPage(hr.nextElementSibling)
-      || (!hr.nextElementSibling && startsPage(hr.parentElement?.nextElementSibling)),
     display: cs(hr).display,
   }));
 
+  const headingBreak = cs(one('h2')).breakBefore;
   const ins = one('ins');
   const s = one('s');
   const abbr = one('abbr[title]');
@@ -56,6 +54,7 @@
     longBreak: cs(one('pre.carve-long')).breakInside,
     shortBreak: cs(one('pre:not(.carve-long)')).breakInside,
     hrs,
+    headingBreak,
     pageBreakHr: (() => {
       const hr = one('hr.page-break');
       return hr && { breakBefore: cs(hr).breakBefore, border: cs(hr).borderTopStyle, height: cs(hr).height };

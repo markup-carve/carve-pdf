@@ -12,6 +12,7 @@ Follows the Carve 0.2 engines (carve-js and carve-php 0.2).
 
 - Ported to Carve 0.2. Both backends need a Carve 0.2 engine; a 0.1 engine no longer resolves. Run 0.1 sources through the 0.2 upgrade tool first (#66).
 - `auto` prefers the JS backend when both engines resolve (#66).
+- A top-level heading no longer starts a new page, and the `pageBreaks` frontmatter key is gone. Use an explicit `{.page-break}` thematic break where a page should end.
 - Autolink and inline footnotes as endnotes are gone with the 0.1 extensions (#66).
 - Include warnings carry the 0.2 cause codes (`include-not-found`, `include-outside-root`, `include-cycle`) (#66).
 
