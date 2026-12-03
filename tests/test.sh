@@ -348,10 +348,10 @@ printf '{"paper":"A4; } body { background: red } @page {"}' > "$WORK/evil.json"
 python3 "$LIB/wrap.py" "$WORK/frag.html" "$WORK/evil.json" "$FIX" "$WORK/evil.html" "$HERE/themes/carve-css/tokens.css" "$HERE/themes/carve-css/core.css" "$HERE/themes/carve-css/extensions.css" "$HERE/themes/carve-css/recipes.css" "$HERE/themes/base.css" "$HERE/themes/print.css" 2>/dev/null
 hasnt "css injection rejected" "$WORK/evil.html" "background: red"
 
-# pageBreaks none/manual: a break before a section no longer starts a page, so it prints
-echo '{"pageBreaks":"none"}' > "$WORK/flow.json"
+# no heading starts a page; only an explicit page break does
+echo '{"pageBreaks":"h2"}' > "$WORK/flow.json"
 python3 "$LIB/wrap.py" "$WORK/frag.html" "$WORK/flow.json" "$FIX" "$WORK/flow.html" "$HERE/themes/base.css" "$HERE/themes/print.css" 2>/dev/null
-has  "pageBreaks none restores breaks before sections" "$WORK/flow.html" "section:has(+ section > h2:first-child) > hr:last-child { display: block; }"
+hasnt "a stale pageBreaks key adds no break" "$WORK/flow.html" "h2 { break-before: page"
 
 # --- make check: the preflight must name every optional dependency ----------
 # A preflight that omits a dependency reports ready and then degrades, which is

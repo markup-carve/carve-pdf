@@ -120,8 +120,8 @@ pdf:
 ---
 ```
 
-Invalid values are ignored with a warning. The document's validated `paper`,
-`margin`, and `pageBreaks` keys remain available. There is no document CSS path
+Invalid values are ignored with a warning. The document's validated `paper`
+and `margin` keys remain available. There is no document CSS path
 or trust toggle.
 
 ## Pipeline
@@ -213,7 +213,6 @@ pdf:
   line-height: 1.5
 paper: A4                           # A4 | Letter | "210mm 297mm" (PDF/HTML)
 margin: "20mm 18mm"                 # any CSS @page margin
-pageBreaks: h2                      # h2 (each ## a new page) | none | manual
 ---
 ```
 
@@ -222,8 +221,8 @@ work; `json` content is parsed as JSON, anything else as `key: value` lines with
 `# comments` dropped. `author` also becomes the PDF's Author, and every PDF carries a
 heading outline (bookmarks).
 
-**Page breaks.** `h2` (default) starts each top-level section on a fresh page; `none`
-lets content flow; `manual` breaks only at an explicit page break in the source.
+**Page breaks.** Content flows; a heading never starts a new page. A page breaks
+where it is full or at an explicit page break in the source.
 Write an explicit break as a thematic break with the class `page-break`:
 
 ```carve

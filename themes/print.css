@@ -27,17 +27,6 @@ body {
 @page carve-landscape { size: A4 landscape; }
 .landscape { page: carve-landscape; break-before: page; break-after: page; }
 
-/* each top-level section (##) starts a fresh page */
-h2 {
-  break-before: page;
-  margin-top: 0;
-  padding-top: 0;
-}
-
-/* a thematic break right before a section that starts a new page adds nothing */
-hr:has(+ section > h2:first-child),
-section:has(+ section > h2:first-child) > hr:last-child { display: none; }
-
 /* explicit page break: `{.page-break}` on `***` (carve#6793); the
  * `::: pagebreak` and `::: page-break` divs stay as aliases */
 .pagebreak, .carve hr.page-break { break-before: page; height: 0; margin: 0; }

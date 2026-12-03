@@ -41,7 +41,7 @@ d = json.load(open(sys.argv[1], encoding='utf-8'))
 out = []
 def v(ok, name): out.append(("ok" if ok else "FAIL") + "\t" + name)
 
-body_hrs = [h for h in d["hrs"] if not h["inEndnotes"] and not h["beforePageBreak"]]
+body_hrs = [h for h in d["hrs"] if not h["inEndnotes"]]
 fonts = d["fonts"]
 for kind in ("body", "paragraph", "heading"):
     v(fonts[kind] == fonts["expected"] and "Times" not in fonts[kind],
@@ -64,10 +64,9 @@ for name, (color, weight, style) in palette.items():
       f"carve fence {name} follows the syntax palette ({got})")
 v(d["diffMarkerIndent"] == "0px", f"a diff marker stays inside its line ({d['diffMarkerIndent']})")
 note_hrs = [h for h in d["hrs"] if h["inEndnotes"]]
-page_hrs = [h for h in d["hrs"] if h["beforePageBreak"]]
-v(page_hrs and all(h["display"] == "none" for h in page_hrs), f"a break ending a section before a new page is dropped ({page_hrs})")
-v(body_hrs and all(h["display"] != "none" for h in body_hrs), f"a thematic break inside a section prints ({body_hrs})")
+v(body_hrs and all(h["display"] != "none" for h in body_hrs), f"every thematic break prints ({body_hrs})")
 v(note_hrs and all(h["display"] != "none" for h in note_hrs), f"the footnote separator prints ({note_hrs})")
+v(d["headingBreak"] == "auto", f"a top-level heading does not start a page ({d['headingBreak']})")
 pb = d["pageBreakHr"]
 v(pb == {"breakBefore": "page", "border": "none", "height": "0px"},
   f"a page-break thematic break starts a page and draws no rule ({pb})")

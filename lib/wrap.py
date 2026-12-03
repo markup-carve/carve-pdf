@@ -692,13 +692,6 @@ if paper or margin:
     overrides.append(f"@page {{{decls} }}")
 if paper:
     overrides.append(f"@page carve-landscape {{ size: {landscape_size(paper)}; }}")
-page_breaks = str(meta.get("pageBreaks", "h2"))
-if page_breaks in ("none", "manual"):
-    overrides.append("h2 { break-before: auto; }")
-    overrides.append(
-        "hr:has(+ section > h2:first-child),"
-        " section:has(+ section > h2:first-child) > hr:last-child { display: block; }"
-    )
 if overrides:
     css += "\n/* frontmatter overrides */\n" + "\n".join(overrides) + "\n"
 
