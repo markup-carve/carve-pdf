@@ -18,10 +18,20 @@ Follows the Carve 0.2 engines (carve-js and carve-php 0.2).
 
 ### Fixes
 
+- Restore PHP tab panels and include warnings in Markdown and text exports. Align the TOC element and external autolink behavior across both engines.
+- Use only leading frontmatter for metadata, normalize scalar lists, and derive missing titles from the first heading or filename.
+- Reject batch output collisions and keep extensionless input filenames in default output paths.
+- Limit stylesheet image access to referenced files. Refuse non-public remote addresses and bound all remote fetches to one time budget.
+- Report browser rendering errors and timeouts while still writing the PDF. Typeset only Carve math elements.
+- Keep code callout numbers visible, definition terms with definitions, and lead-ins with charts, tables and diagrams. Allow long tables to split between rows and prefer word boundaries in headers.
+
 - An export that produces no PDF now fails instead of exiting 0, an output path that is a directory is refused, and a failed `--watch` build stops the watch (#68, #70).
 - A `{.page-break}` thematic break breaks the page without drawing a rule; `::: pagebreak` and `::: page-break` stay as aliases (#75).
 
 ### Improvements
+
+- Run browser rendering checks against each available backend and require both engines in CI. Update the engine pins to the audited Carve 0.2 commits.
+- Update the guide, examples and fixtures for Carve 0.2 syntax and current print behavior.
 
 - `--css FILE` (repeatable), a `carve-pdf.css` beside the input and `--theme NAME|DIR` add trusted styling to PDF and `--html` output (#63, #64).
 - Carve code fences are highlighted with the Carve 0.2 Pygments lexer, named snippets and leaf extension lines included (#72, #79).

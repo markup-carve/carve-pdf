@@ -262,10 +262,10 @@ tables, or other material that benefits from the full printable width.
 
 == Notes and fine print
 
-Footnotes come in two flavors: a referenced note[^ratio] and an inline one[the grind
-matters as much as the ratio]{.fn}.
+Named footnotes can cover a ratio[^ratio] and the grind[^grind].
 
 [^ratio]: A 1:16 ratio means 1 g of coffee to 16 g of water.
+[^grind]: The grind matters as much as the ratio.
 
 A collapsible detail (open in print):
 
@@ -285,7 +285,7 @@ Do not brew with boiling water straight off the heat --- it scorches delicate fl
 :::
 
 ::: info "Did you know"
-Autolinked bare URLs work too: https://github.com/markup-carve/carve-php
+Angle-bracket URLs make links: <https://github.com/markup-carve/carve-php>
 :::
 
 ::: success "You're set"

@@ -39,6 +39,10 @@ if [ ${#backends[@]} -eq 0 ]; then
   exit 1
 fi
 echo "backends: ${backends[*]}"
+if [ -n "${CI:-}" ] && [ ${#backends[@]} -ne 2 ]; then
+  echo "CI requires both PHP and JS renderer backends" >&2
+  exit 1
+fi
 
 render() {  # render <backend> <fixture> <outfile>
   case "$1" in
@@ -73,7 +77,7 @@ for be in "${backends[@]}"; do
   has  "mermaid block"   "$d" '<pre class="mermaid"'
 
   c="$WORK/chart.$be.html"; render "$be" "$FIX/chart.crv" "$c"
-  has  "chart block"     "$c" 'class="chart"'
+  has  "chart block"     "$c" '<div class="chart"'
 done
 
 # --- admonitions: the engine's own container output --------------------------
@@ -133,7 +137,7 @@ fm_case twosp   "-"           '---  yaml\ntitle: Not Frontmatter\n---\n\nbody\n'
 fm_case tabfmt  "-"           '---\tyaml\ntitle: Not Frontmatter\n---\n\nbody\n'
 for be in "${backends[@]}"; do
   echo "== frontmatter: $be =="
-  for spec in "space:Space Title" "tab:Tab Title" "json:JSON Title" "comment:Real Title" "hash:A # B" "twosp:Carve document" "tabfmt:Carve document"; do
+  for spec in "space:Space Title" "tab:Tab Title" "json:JSON Title" "comment:Real Title" "hash:A # B" "twosp:fm-twosp" "tabfmt:fm-tabfmt"; do
     name="${spec%%:*}"; want="${spec#*:}"
     CARVE_RENDERER="$be" "$HERE/crv2pdf.sh" --html "$WORK/fm-$name.crv" "$WORK/fm-$name.$be.html" >/dev/null 2>&1
     has "frontmatter $name: title is '$want'" "$WORK/fm-$name.$be.html" "<title>$want</title>"
@@ -279,7 +283,7 @@ if [[ " ${backends[*]} " == *" js "* ]]; then
   has   "js: CARVE_SMART_LOCALE picks the quotes"  "$WORK/host.de.html" '„hi“'
   printf '= Top\n\n::: toc\n\n:::\n\n== Sub\n' > "$WORK/toc.crv"
   node "$LIB/render.mjs" "$WORK/toc.crv" > "$WORK/toc.js.html" 2>/dev/null
-  has   "js: a ::: toc marker lists the headings" "$WORK/toc.js.html" '<nav class="toc"><ul><li><a href="#Top">Top</a><ul><li><a href="#Sub">Sub</a></li></ul></li></ul></nav>'
+  has   "js: a ::: toc marker lists the headings" "$WORK/toc.js.html" '<div class="toc"><ul><li><a href="#Top">Top</a><ul><li><a href="#Sub">Sub</a></li></ul></li></ul></div>'
   node "$LIB/render.mjs" --format txt "$FIX/marks.crv" > "$WORK/marks.txt" 2>/dev/null
   has   "js: txt is the plain-text export"         "$WORK/marks.txt" "Tip body."
 fi
@@ -298,6 +302,91 @@ if [[ " ${backends[*]} " == *" php "* ]]; then
   php "$LIB/render.php" "$WORK/toc.php.crv" > "$WORK/toc.php.html" 2>/dev/null
   has   "php: a ::: toc marker lists the headings" "$WORK/toc.php.html" '<li><a href="#Sub">Sub</a></li>'
 fi
+
+# Backend parity for tabs, toc, autolinks, metadata, exports and title fallback.
+for be in "${backends[@]}"; do
+  render "$be" "$FIX/audit-panels.crv" "$WORK/audit-panels.$be.html"
+  has "$be tabs render panels" "$WORK/audit-panels.$be.html" '<section class="tabs-panel">'
+  has "$be tabs render labels" "$WORK/audit-panels.$be.html" '<h3 class="tabs-label">'
+  has "$be toc uses div" "$WORK/audit-panels.$be.html" '<div class="toc">'
+  CARVE_RENDERER="$be" "$HERE/crv2pdf.sh" --html "$FIX/audit-panels.crv" "$WORK/audit-panels-wrapped.$be.html" >/dev/null 2>&1
+  has "$be title skips generated tab label" "$WORK/audit-panels-wrapped.$be.html" '<title>Heading</title>'
+  printf '<https://example.com>\n' > "$WORK/autolink.crv"
+  render "$be" "$WORK/autolink.crv" "$WORK/autolink.$be.html"
+  has "$be autolink opens externally" "$WORK/autolink.$be.html" 'target="_blank"'
+  printf '= First heading\n\n---yaml\ntitle: Later\n---\n' > "$WORK/later.crv"
+  CARVE_RENDERER="$be" "$HERE/crv2pdf.sh" --html "$WORK/later.crv" "$WORK/later.$be.html" >/dev/null 2>&1
+  has "$be first heading is title" "$WORK/later.$be.html" '<title>First heading</title>'
+  printf '= Results[^n]\n\n[^n]: A note.\n' > "$WORK/heading-note.crv"
+  CARVE_RENDERER="$be" "$HERE/crv2pdf.sh" --html "$WORK/heading-note.crv" "$WORK/heading-note.$be.html" >/dev/null 2>&1
+  has "$be title omits heading footnote number" "$WORK/heading-note.$be.html" '<title>Results</title>'
+  case "$be" in php) R=(php "$LIB/render.php");; js) R=(node "$LIB/render.mjs");; esac
+  for fmt in md txt; do
+    "${R[@]}" --format "$fmt" "$INC/doc/escape.crv" > "$WORK/export.$be.$fmt" 2> "$WORK/export.$be.$fmt.err"
+    has "$be $fmt include warning" "$WORK/export.$be.$fmt.err" '[include-outside-root]'
+  done
+done
+
+# Frontmatter values are normalized before they reach HTML or PDF metadata.
+cat > "$WORK/meta-values.crv" <<'EOF'
+---yaml
+title: [A, B]
+author: [Ann, Bob]
+date: [2026, 12]
+kicker: [One, Two]
+tags: [1, 2]
+footer: [Page, 1]
+description: [Alpha, Beta]
+---
+
+Body.
+EOF
+cat > "$WORK/meta-dicts.crv" <<'EOF'
+---json
+{"title":{"bad":"value"},"author":{"bad":"value"},"date":{"bad":"value"},"kicker":{"bad":"value"},"tags":{"bad":"value"},"footer":{"bad":"value"},"description":{"bad":"value"}}
+---
+
+Body.
+EOF
+cat > "$WORK/meta-tags.crv" <<'EOF'
+---json
+{"tags":[1,2]}
+---
+
+Body.
+EOF
+for be in "${backends[@]}"; do
+  CARVE_RENDERER="$be" "$HERE/crv2pdf.sh" --html "$WORK/meta-values.crv" "$WORK/meta-values.$be.html" > /dev/null 2> "$WORK/meta-values.$be.err"
+  has "$be list title is joined" "$WORK/meta-values.$be.html" '<title>A, B</title>'
+  has "$be list author is joined" "$WORK/meta-values.$be.html" 'By Ann, Bob'
+  has "$be list kicker is joined" "$WORK/meta-values.$be.html" 'One, Two'
+  CARVE_RENDERER="$be" "$HERE/crv2pdf.sh" --html "$WORK/meta-tags.crv" "$WORK/meta-tags.$be.html" > /dev/null 2> "$WORK/meta-tags.$be.err"
+  has "$be numeric tags are joined" "$WORK/meta-tags.$be.html" '1, 2'
+  hasnt "$be list does not print Python repr" "$WORK/meta-values.$be.html" "['"
+  CARVE_RENDERER="$be" "$HERE/crv2pdf.sh" --html "$WORK/meta-dicts.crv" "$WORK/meta-dicts.$be.html" > /dev/null 2> "$WORK/meta-dicts.$be.err"
+  has "$be dict title falls back to filename" "$WORK/meta-dicts.$be.html" '<title>meta-dicts</title>'
+  has "$be invalid footer keeps default page numbers" "$WORK/meta-dicts.$be.html" 'counter(page)'
+  for key in title author date kicker tags footer description; do
+    has "$be invalid $key warns" "$WORK/meta-dicts.$be.err" "warning: ignoring $key"
+  done
+done
+mkdir -p "$WORK/one" "$WORK/two" "$WORK/outputs" "$WORK/names/sub"
+printf 'Body.\n' > "$WORK/one/same.crv"
+printf 'Body.\n' > "$WORK/two/same.crv"
+if "$HERE/crv2pdf.sh" --html --out-dir "$WORK/outputs" "$WORK/one/same.crv" "$WORK/two/same.crv" > "$WORK/collision.out" 2>&1; then
+  bad "batch basename collision is rejected"
+else
+  [ "$?" -eq 2 ] && ok "batch basename collision exits 2" || bad "batch basename collision exits 2"
+fi
+has "collision names the first input" "$WORK/collision.out" "$WORK/one/same.crv"
+has "collision names the second input" "$WORK/collision.out" "$WORK/two/same.crv"
+[ ! -e "$WORK/outputs/same.html" ] && ok "collision writes no output" || bad "collision writes no output"
+printf 'Body.\n' > "$WORK/names/notes"
+(cd "$WORK/names" && "$HERE/crv2pdf.sh" --html ./notes >/dev/null 2>&1)
+[ -e "$WORK/names/notes.html" ] && ok "extensionless ./notes gets notes.html" || bad "extensionless ./notes gets notes.html"
+python3 -c 'from pathlib import Path; import sys; Path(sys.argv[1]).unlink()' "$WORK/names/notes.html"
+(cd "$WORK/names/sub" && "$HERE/crv2pdf.sh" --html ../notes >/dev/null 2>&1)
+[ -e "$WORK/names/notes.html" ] && [ ! -e "$WORK/names/sub/..html" ] && ok "extensionless ../notes keeps its basename" || bad "extensionless ../notes keeps its basename"
 
 # --- version surface ---------------------------------------------------------
 # CRV2PDF_VERSION in crv2pdf.sh is the single source of truth, and the tag is
@@ -489,55 +578,17 @@ else
   echo "$leaks" | sed 's/^/         /'
 fi
 
-# --- panel visibility -------------------------------------------------------
-# Its own script because it needs a browser and the printed PDF, which nothing
-# else here does. A skip inside it is reported as a skip, not as a pass.
-echo
-if ! python3 "$HERE/tests/styling.py"; then
-  fail=$((fail+1))
-fi
-
-if ! "$HERE/tests/styling-watch.sh"; then
-  fail=$((fail+1))
-fi
-
-if ! "$HERE/tests/theme-snapshot.sh"; then
-  fail=$((fail+1))
-fi
-
-echo
-if ! "$HERE/tests/panels.sh"; then
-  fail=$((fail+1))
-fi
-
-# --- code listing layout ----------------------------------------------------
-echo
-if ! "$HERE/tests/listings.sh"; then
-  fail=$((fail+1))
-fi
-
-# --- fence labels and highlighting ------------------------------------------
-echo
-if ! "$HERE/tests/fences.sh"; then
-  fail=$((fail+1))
-fi
-
-# --- resource containment ---------------------------------------------------
-echo
-if ! "$HERE/tests/resources.sh"; then
-  fail=$((fail+1))
-fi
-
-# --- nothing lost on paper: clipping, delimiters, outline, metadata ---------
-echo
-if ! "$HERE/tests/print-content.sh"; then
-  fail=$((fail+1))
-fi
-
-# --- print styles found by the visual audit ---------------------------------
-echo
-if ! "$HERE/tests/print-styles.sh"; then
-  fail=$((fail+1))
+# Browser suites render once per installed backend.
+if [ "${CARVE_SKIP_BROWSER:-0}" != 1 ]; then
+  for be in "${backends[@]}"; do
+    echo "== browser suites: $be =="
+    if ! CARVE_RENDERER="$be" python3 "$HERE/tests/styling.py"; then fail=$((fail+1)); fi
+    for suite in styling-watch theme-snapshot panels listings fences resources print-content print-styles; do
+      if ! CARVE_RENDERER="$be" "$HERE/tests/$suite.sh"; then
+        fail=$((fail+1))
+      fi
+    done
+  done
 fi
 
 echo

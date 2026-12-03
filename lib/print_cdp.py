@@ -7,7 +7,7 @@ footer template. A wrapper that added CSS page margin boxes passes
 keeps the DevTools template as a fallback.
 
 Usage: print_cdp.py <input.html> <output.pdf> [footer-template]
-                    [--header TEXT] [--css-margins] [--allow-dir DIR]... [--allow-remote] [--author NAME]
+                    [--header TEXT] [--css-margins] [--allow-dir DIR]... [--allow-file FILE]... [--allow-remote] [--author NAME]
 
 The footer template is plain text with two placeholders, {page} and {pages}
 (e.g. "Page {page} of {pages}" or "Seite {page} von {pages}"). Precedence:
@@ -19,21 +19,25 @@ Every request the page makes is intercepted. Allowed: the input file, data:
 and blob: URLs, and files whose real path lies under an --allow-dir. Remote
 http(s) is refused unless --allow-remote is given; then this script fetches it
 itself, bounded by $CARVE_PDF_REMOTE_TIMEOUT seconds and
-$CARVE_PDF_REMOTE_MAX_BYTES bytes per resource.
+$CARVE_PDF_REMOTE_MAX_BYTES bytes per resource, with a shared
+$CARVE_PDF_REMOTE_BUDGET time limit.
 
 The PDF carries a heading outline (bookmarks). --author sets the PDF's Author
 entry, which Chrome has no way to take from the page.
 """
 import base64
 import html
+import ipaddress
 import json
 import os
 import re
+import signal
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -47,9 +51,10 @@ try:
 except ImportError:
     sys.exit("print_cdp.py: needs the websocket-client package: pip install websocket-client")
 
-USAGE = "usage: print_cdp.py <input.html> <output.pdf> [footer-template] [--header TEXT] [--css-margins] [--allow-dir DIR]... [--allow-remote] [--author NAME]"
+USAGE = "usage: print_cdp.py <input.html> <output.pdf> [footer-template] [--header TEXT] [--css-margins] [--allow-dir DIR]... [--allow-file FILE]... [--allow-remote] [--author NAME]"
 positional = []
 ALLOW_DIRS = []
+ALLOW_FILES = []
 ALLOW_REMOTE = False
 AUTHOR = ""
 HEADER_TEXT = ""
@@ -69,6 +74,10 @@ while _argv:
         if not _argv:
             sys.exit(USAGE)
         HEADER_TEXT = _argv.pop(0)
+    elif _arg == "--allow-file":
+        if not _argv:
+            sys.exit(USAGE)
+        ALLOW_FILES.append(Path(_argv.pop(0)).resolve())
     elif _arg == "--allow-dir":
         if not _argv:
             sys.exit(USAGE)
@@ -91,6 +100,9 @@ else:
     footer_tpl = os.environ.get("CARVE_PDF_FOOTER", _default_footer)
 
 REMOTE_TIMEOUT = float(os.environ.get("CARVE_PDF_REMOTE_TIMEOUT") or 10)
+REMOTE_BUDGET = float(os.environ.get("CARVE_PDF_REMOTE_BUDGET") or 30)
+REMOTE_DEADLINE = None
+READY_TIMEOUT = float(os.environ.get("CARVE_PDF_READY_TIMEOUT") or 20)
 REMOTE_MAX_BYTES = int(os.environ.get("CARVE_PDF_REMOTE_MAX_BYTES") or 10 * 1024 * 1024)
 
 
@@ -247,31 +259,117 @@ def file_allowed(url: str) -> bool:
         return False
     if real == HTML:
         return True
-    return real.is_file() and any(real.is_relative_to(d) for d in ALLOW_DIRS)
+    return real.is_file() and (real in ALLOW_FILES or any(real.is_relative_to(d) for d in ALLOW_DIRS))
 
 
-class _NoRedirectOffWeb(urllib.request.HTTPRedirectHandler):
+PINNED_REMOTE = {}
+
+
+class RemoteFetchTimeout(Exception):
+    pass
+
+
+def _public_ip(raw: str):
+    ip = ipaddress.ip_address(raw)
+    if not ip.is_global or ip.is_multicast or getattr(ip, "is_site_local", False):
+        raise ValueError(f"non-public address {ip}")
+    if isinstance(ip, ipaddress.IPv6Address) and ip in ipaddress.IPv6Network("64:ff9b::/96"):
+        embedded = ipaddress.IPv4Address(int(ip) & 0xffffffff)
+        if not embedded.is_global or embedded.is_multicast:
+            raise ValueError(f"non-public address {ip}")
+    return ip
+
+
+def _public_host(url: str) -> None:
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("unsupported remote URL")
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    try:
+        literal = ipaddress.ip_address(parts.hostname)
+    except ValueError:
+        literal = None
+    if literal is not None:
+        _public_ip(parts.hostname)
+        PINNED_REMOTE[(parts.hostname.lower().rstrip("."), port)] = [str(literal)]
+        return
+    result = []
+    done = threading.Event()
+
+    def resolve():
+        try:
+            result.append(socket.getaddrinfo(parts.hostname, port, type=socket.SOCK_STREAM))
+        except Exception as exc:
+            result.append(exc)
+        finally:
+            done.set()
+
+    threading.Thread(target=resolve, daemon=True).start()
+    remaining = min(REMOTE_TIMEOUT, REMOTE_DEADLINE - time.monotonic()) if REMOTE_DEADLINE is not None else REMOTE_TIMEOUT
+    if not done.wait(max(0, remaining)):
+        raise RemoteFetchTimeout("remote DNS lookup timed out")
+    addresses = result[0]
+    if isinstance(addresses, Exception):
+        raise ValueError(f"cannot resolve host: {addresses}") from addresses
+    if not addresses:
+        raise ValueError("host has no addresses")
+    for address in addresses:
+        _public_ip(address[4][0])
+    PINNED_REMOTE[(parts.hostname.lower().rstrip("."), port)] = [address[4][0] for address in addresses]
+
+
+class _PublicRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if urllib.parse.urlsplit(newurl).scheme not in ("http", "https"):
-            return None
+        _public_host(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_opener = urllib.request.build_opener(_NoRedirectOffWeb)
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _PublicRedirect)
 
 
-def fetch_remote(url: str):
-    """(status, headers, body) or raise; bounded in time and size."""
+def _fetch_remote(url: str):
+    """(status, headers, body) or raise; bounded across all resources."""
+    PINNED_REMOTE.clear()
+    _public_host(url)
+    remaining = REMOTE_DEADLINE - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError(f"remote fetch budget of {REMOTE_BUDGET:g}s exhausted")
     req = urllib.request.Request(url, headers={"User-Agent": "carve-pdf"})
-    deadline = time.time() + REMOTE_TIMEOUT
-    with _opener.open(req, timeout=REMOTE_TIMEOUT) as resp:
+    deadline = min(REMOTE_DEADLINE, time.monotonic() + REMOTE_TIMEOUT)
+    original_connect = socket.create_connection
+
+    def pinned_connect(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None, **kwargs):
+        host, port = address
+        ips = PINNED_REMOTE.get((host.lower().rstrip("."), port))
+        if ips is None:
+            raise ValueError(f"remote host was not validated: {host}")
+        for ip in ips:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RemoteFetchTimeout("remote fetch time budget exhausted")
+            try:
+                return original_connect((ip, port), min(timeout, remaining) if isinstance(timeout, (int, float)) else remaining, source_address, **kwargs)
+            except OSError as exc:
+                last_error = exc
+        raise last_error
+
+    socket.create_connection = pinned_connect
+    try:
+        resp = _opener.open(req, timeout=min(REMOTE_TIMEOUT, remaining))
+    finally:
+        socket.create_connection = original_connect
+    with resp:
         length = resp.headers.get("Content-Length")
         if length and length.isdigit() and int(length) > REMOTE_MAX_BYTES:
             raise ValueError(f"{length} bytes is over the {REMOTE_MAX_BYTES}-byte limit")
         body = b""
         while True:
-            if time.time() > deadline:
-                raise TimeoutError(f"took longer than {REMOTE_TIMEOUT:g}s")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("remote fetch time budget exhausted")
+            sock = getattr(getattr(resp, "fp", None), "raw", None)
+            if sock is not None and hasattr(sock, "_sock"):
+                sock._sock.settimeout(remaining)
             chunk = resp.read(65536)
             if not chunk:
                 break
@@ -283,6 +381,30 @@ def fetch_remote(url: str):
             if k.lower() in ("content-type", "cache-control")
         ]
         return resp.status, headers, body
+
+
+def fetch_remote(url: str):
+    global REMOTE_DEADLINE
+    if REMOTE_DEADLINE is None:
+        REMOTE_DEADLINE = time.monotonic() + REMOTE_BUDGET
+    remaining = REMOTE_DEADLINE - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError(f"remote fetch budget of {REMOTE_BUDGET:g}s exhausted")
+
+    def expired(_signum, _frame):
+        if remaining <= REMOTE_TIMEOUT:
+            raise RemoteFetchTimeout(f"remote fetch budget of {REMOTE_BUDGET:g}s exhausted")
+        raise RemoteFetchTimeout(f"remote fetch took longer than {REMOTE_TIMEOUT:g}s")
+
+    previous_handler = signal.signal(signal.SIGALRM, expired)
+    previous_timer = signal.setitimer(signal.ITIMER_REAL, min(remaining, REMOTE_TIMEOUT))
+    try:
+        return _fetch_remote(url)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
+        if previous_timer[0] > 0:
+            signal.setitimer(signal.ITIMER_REAL, previous_timer[0], previous_timer[1])
 
 
 def pdf_string(text: str) -> bytes:
@@ -355,6 +477,26 @@ try:
     ws.settimeout(30)
     mid = 0
     events = []
+    reported_errors = set()
+
+    def on_browser_error(msg):
+        method = msg.get("method")
+        params = msg.get("params", {})
+        if method == "Runtime.consoleAPICalled" and params.get("type") == "error":
+            detail = " ".join(str(arg.get("value", arg.get("description", ""))) for arg in params.get("args", []))
+        elif method == "Runtime.exceptionThrown":
+            detail = params.get("exceptionDetails", {}).get("text", "")
+            exception = params.get("exceptionDetails", {}).get("exception", {})
+            detail = exception.get("description", detail)
+        elif method == "Log.entryAdded" and params.get("entry", {}).get("level") == "error":
+            detail = params["entry"].get("text", "")
+        else:
+            return
+        detail = str(detail).strip().splitlines()
+        detail = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", detail[0][:300]) if detail else ""
+        if detail and detail not in reported_errors:
+            reported_errors.add(detail)
+            print(f"crv2pdf: warning: {detail}", file=sys.stderr)
 
     def send(method, params=None):
         global mid
@@ -393,6 +535,7 @@ try:
             if msg.get("method") == "Fetch.requestPaused":
                 on_paused(msg["params"])
                 continue
+            on_browser_error(msg)
             return msg
 
     def cmd(method, params=None):
@@ -412,6 +555,8 @@ try:
     # references loads unchecked.
     cmd("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Request"}]})
     cmd("Page.enable")
+    cmd("Runtime.enable")
+    cmd("Log.enable")
     cmd("Page.navigate", {"url": HTML.as_uri()})
 
     # Wait for the load event rather than a fixed sleep, so all resources settle.
@@ -429,16 +574,20 @@ try:
 
     # Await any async client rendering (e.g. Mermaid sets window.__carveReady).
     # Resolves immediately when the promise is absent.
-    cmd("Runtime.enable")
     try:
-        cmd("Runtime.evaluate", {
-            "expression": "Promise.resolve(window.__carveReady).then(()=>true).catch(()=>true)",
+        ws.settimeout(READY_TIMEOUT + 2)
+        ready = cmd("Runtime.evaluate", {
+            "expression": f"Promise.race([Promise.resolve(window.__carveReady).then(()=>true).catch(e=>{{console.error(e);return true}}),new Promise(r=>setTimeout(()=>r(false),{int(READY_TIMEOUT * 1000)}))])",
             "awaitPromise": True,
             "returnByValue": True,
-            "timeout": 20000,
+            "timeout": int(READY_TIMEOUT * 1000) + 1000,
         })
-    except Exception:
-        pass  # never let diagram rendering block the PDF
+        if ready.get("result", {}).get("value") is False:
+            print(f"crv2pdf: warning: math or diagram rendering timed out after {READY_TIMEOUT:g}s", file=sys.stderr)
+    except Exception as exc:
+        print(f"crv2pdf: warning: math or diagram wait failed: {exc}", file=sys.stderr)
+    finally:
+        ws.settimeout(30)
 
     result = cmd("Page.printToPDF", {
         "printBackground": True,

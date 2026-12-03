@@ -40,6 +40,7 @@ use MarkupCarve\Carve\Extension\MathBlock;
 use MarkupCarve\Carve\Extension\Navigation;
 use MarkupCarve\Carve\Extension\SmartQuotes;
 use MarkupCarve\Carve\Extension\Spoiler;
+use MarkupCarve\Carve\Extension\Tabs;
 use MarkupCarve\Carve\Include\FileResolver;
 use MarkupCarve\Carve\Node;
 
@@ -218,7 +219,7 @@ $bundle = Bundle::merge(
     CodeCallouts::bundle(),
     SmartQuotes::bundle((string)(getenv('CARVE_SMART_LOCALE') ?: 'en')),
 );
-$extensions = [$bundle, 'carve.tabs', Navigation::externalLinks('_blank', 'nofollow noopener'), Navigation::tocPlacement()];
+$extensions = [$bundle, ...Tabs::extensions(true), Navigation::externalLinks('_blank', 'nofollow noopener'), Navigation::tocPlacement()];
 
 $deps = [];
 $options = withIncludes(['mode' => 'static', 'extensions' => $extensions], $source, $input, $includeRoot, $noIncludes, $deps);
@@ -231,7 +232,14 @@ if ($format === 'md' || $format === 'txt') {
     $target = $format === 'md' ? 'markdown' : 'plain';
     $parseOptions = array_intersect_key($options, ['includes' => true, 'extensions' => true]);
     try {
-        echo Carve::writeTo($target, Carve::parse($source, $parseOptions));
+        $parsed = Carve::parseWithDiagnostics($source, $parseOptions);
+        foreach ($parsed->diagnostics as $d) {
+            if (isset($options['includes']) && str_starts_with($d->code, 'include')) {
+                $file = is_string($d->file ?? null) && !str_starts_with($d->file, '/') ? " in {$d->file}" : '';
+                fwrite(STDERR, "warning: {$d->message} [{$d->code}]{$file}\n");
+            }
+        }
+        echo Carve::writeTo($target, $parsed->tree);
         exit(0);
     } catch (Throwable $e) {
         fail("{$target} export failed: {$e->getMessage()}");

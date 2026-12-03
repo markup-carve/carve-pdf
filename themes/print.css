@@ -1,6 +1,6 @@
 /* carve-pdf :: print.css
  *
- * Paged-media layer on top of base.css. Page geometry, section page-breaks,
+ * Paged-media layer on top of base.css. Page geometry, explicit page breaks,
  * document header/byline, and print color fidelity. wrap.py adds the chosen
  * footer as a page margin box; old Chrome uses the DevTools footer fallback.
  */
@@ -45,8 +45,8 @@ abbr[title]::after {
 }
 
 /* keep headings attached to the content that follows */
-h1, h2, h3, h4 { break-after: avoid; }
-figure, table, pre, .admonition, details, .tabs, .code-group, blockquote { break-inside: avoid; }
+h1, h2, h3, h4, .carve dt { break-after: avoid; }
+figure, pre, .admonition, details, .tabs, .code-group, blockquote { break-inside: avoid; }
 .carve pre.carve-long, .carve figure.carve-long-listing,
 .carve .code-group:has(pre.carve-long), .carve .tabs:has(pre.carve-long) { break-inside: auto; }
 .carve pre.carve-long { orphans: 4; widows: 4; }
@@ -62,16 +62,16 @@ thead { display: table-header-group; }
 .carve pre .line:empty { min-height: 1lh; }
 .carve pre.has-diff .line { padding-left: calc(var(--carve-space-3, 12px) + (var(--indent, 0) + 2) * 1ch); }
 /* text-indent inherits into the inline-block marker and would push its glyph out of the box */
-.carve pre.has-diff .diff-marker { text-indent: 0; }
-p:has(+ pre), p:has(+ figure) { break-after: avoid; break-inside: avoid; }
+.carve pre.has-diff .diff-marker, .carve pre .callout { text-indent: 0; }
+p:has(+ pre), p:has(+ figure), p:has(+ .chart), p:has(+ table), p:has(+ .mermaid) { break-after: avoid; break-inside: avoid; }
 p:has(+ pre.carve-long), p:has(+ figure.carve-long-listing) { break-after: auto; }
 tr { break-inside: avoid; }
 
-/* paper cannot scroll: a long word, URL or code span wraps instead of running
- * past the page edge, and `anywhere` (unlike `break-word`) also lowers a table
- * cell's minimum width, so a wide table shrinks to the page */
+/* paper cannot scroll: long words and URLs wrap, and fixed table layout keeps
+ * wide tables within the page while headers break at word boundaries */
 .carve { overflow-wrap: anywhere; }
-.carve table { max-width: 100%; }
+.carve table { max-width: 100%; table-layout: fixed; break-inside: auto; }
+.carve th { overflow-wrap: break-word; word-break: normal; hyphens: auto; }
 
 /* `a)` / `i)` lists: carve-css keys these on a selector flag Chrome lacks, so
  * wrap.py names the style in a class (carve-css defines the counter styles) */
