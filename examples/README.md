@@ -14,8 +14,6 @@ Carve source (`.crv`) with the rendered PDF next to each one. Regenerate one, or
 | [`02-showcase.crv`](02-showcase.crv) | `02-showcase.pdf` | Every inline decoration (bold, italic, underline, strikethrough, highlight, super/subscript), a captioned image, critic markup, an admonition, and a table with **row and column spans**. |
 | [`03-math-diagrams.crv`](03-math-diagrams.crv) | `03-math-diagrams.pdf` | **Math, diagrams and charts**: inline and display math via KaTeX, two Mermaid flowcharts, and a Chart.js chart. |
 
-All examples set `pageBreaks: none` in their frontmatter so their sections flow naturally.
-
 ## Math, diagrams and charts
 
 Unlike a server-side PDF engine, `crv2pdf` renders these *in the browser* at print

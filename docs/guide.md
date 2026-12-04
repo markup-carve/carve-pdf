@@ -22,10 +22,11 @@ crv2pdf post.crv --theme ./my-theme
 ```
 
 Output format defaults to `--pdf`. `--html` emits a self-contained styled document
-(CSS inlined); `--md` / `--txt` use the engine's Markdown and plain-text exports (JS backend).
+(CSS inlined); `--md` / `--txt` use the engine's Markdown and plain-text exports (either backend).
 
 **Batch.** Pass several `.crv` files (or set `--out-dir DIR`) to render each; outputs
-are named `<basename>.<fmt>` beside the input or in `--out-dir`.
+are named `<basename>.<fmt>` beside the input or in `--out-dir`. Inputs with the
+same basename are rejected before rendering when `--out-dir` is set.
 
 **Watch.** `--watch <input>` builds once, then rebuilds on every change. Uses
 `inotifywait` when available (event-driven), else a 1s mtime poll - no extra deps.
@@ -50,8 +51,9 @@ directory (or the `--include-root` directory). A path that leads elsewhere, thro
 `../`, an absolute path or a symlink, is blocked, and so is any `http(s)` image; each
 block is reported on stderr and the document prints without that image.
 
-- `--allow-remote` fetches `http(s)` images. Each one is bounded to 10 seconds and
-  10 MB (`CARVE_PDF_REMOTE_TIMEOUT`, `CARVE_PDF_REMOTE_MAX_BYTES`).
+- `--allow-remote` fetches `http(s)` images from public addresses. Each fetch is bounded to 10 seconds and
+  10 MB. All fetches share a 30-second budget (`CARVE_PDF_REMOTE_TIMEOUT`,
+  `CARVE_PDF_REMOTE_MAX_BYTES`, `CARVE_PDF_REMOTE_BUDGET`).
 - `--link-base URL` resolves relative links such as `[next](chapter2.crv)` against a
   URL. Without it a relative link stays relative in `--html` output and prints as
   plain text in a PDF, where it could only point into the build machine's filesystem.
@@ -66,10 +68,9 @@ resolved relative to the final HTML output location.
 order. `carve-pdf.css` beside the input is loaded automatically before these
 files. With `--include-root DIR`, the project file is sought in that directory
 instead. PDF and `--html` use the same styles. Local `url()` assets resolve from
-each stylesheet's directory; those directories join the PDF printer's local
-resource allowlist. Local CSS imports keep their cascade position, and their
-directories are allowed for assets too. Remote URLs and imports still require
-`--allow-remote` for PDF printing.
+each stylesheet's directory. The PDF printer allows only the specific files
+referenced by the stylesheets. Local CSS imports keep their cascade position. Remote URLs and imports still
+require `--allow-remote` for PDF printing.
 
 Styles apply in this order: vendored `carve-css`, the selected theme, print
 rules, checked document tokens and page settings, the project stylesheet, then
@@ -120,8 +121,8 @@ pdf:
 ---
 ```
 
-Invalid values are ignored with a warning. The document's validated `paper`,
-`margin`, and `pageBreaks` keys remain available. There is no document CSS path
+Invalid values are ignored with a warning. The document's validated `paper`
+and `margin` keys remain available. There is no document CSS path
 or trust toggle.
 
 ## Pipeline
@@ -190,7 +191,45 @@ costs, and fails only when no engine resolves.
 | KaTeX | math | math renders as raw TeX |
 | Mermaid | ` ```mermaid ` blocks | the diagram source stays visible |
 | Chart.js | ` ```chart ` blocks | the chart JSON stays visible |
+| Graphviz | ` ```dot ` / ` ```graphviz ` blocks | DOT source stays visible |
+| WaveDrom | ` ```wavedrom ` blocks | WaveJSON stays visible |
+| ABC | ` ```abc ` blocks | ABC notation stays visible |
+| Vega-Lite | ` ```vega-lite ` blocks | the JSON specification stays visible |
 | `inotifywait` | `--watch` responsiveness | `--watch` falls back to polling |
+
+## Extension switches
+
+| Extension | Enabled by | Dependency or setting |
+|---|---|---|
+| Citations and bibliography | Always; `:cite[key]` and `::: bibliography` / `::: references` | None |
+| Glossary | Always; `:term[word]` and `::: glossary` | None |
+| Index | Always; `:index[term]` and `::: index` | None |
+| SVG image fence | Always; ` ```img ` or ` ```image ` | Engine SVG sanitizer |
+| Tabs, details, spoiler, code groups, list tables | Always, when their syntax appears | None |
+| Code callouts, smart quotes, external links, table of contents | Always, when their syntax appears | `CARVE_SMART_LOCALE` sets quote locale |
+| Math | By use | KaTeX, `CARVE_KATEX` |
+| Mermaid | By use | `mermaid`, `CARVE_MERMAID` |
+| Chart | By use | `chart.js`, `CARVE_CHART` |
+| Graphviz / DOT | By use | `@hpcc-js/wasm-graphviz`, `CARVE_GRAPHVIZ` |
+| WaveDrom | By use | `wavedrom`, its default skin and `json5`, `CARVE_WAVEDROM` |
+| ABC | By use | `abcjs`, `CARVE_ABC` |
+| Vega-Lite | By use | `vega`, `vega-lite`, `vega-embed`; `CARVE_VEGA` points to `vega/build` beside the other builds |
+| Heading numbers | Explicit opt-in | Frontmatter `headingNumbers: true` or `headingNumbers: { minLevel: N }` |
+| Wiki links | Explicit opt-in | Frontmatter `wikiBase`, an absolute HTTP(S) URL without query or fragment |
+| PlantUML | Explicit opt-in | `--plantuml-jar PATH`, `--plantuml-server URL`, `CARVE_PLANTUML_JAR`, or `CARVE_PLANTUML_SERVER` |
+
+Client libraries are inlined only when their element appears. A missing library
+leaves the fence as source and prints a warning with its package and variable.
+Vega-Lite uses inline data values; external data URLs and image marks are
+blocked in the offline print page.
+Only rendered PlantUML code blocks are sent to the configured server when that
+option is used; the jar option runs locally. The returned SVG goes through the
+engine sanitizer.
+See [rendering.md](rendering.md) for the library paths and fallback behavior.
+
+D2 is unsupported in offline `file://` print pages because Chrome rejects the
+current bundle's worker. Bare URL autolink is unsupported because Carve 0.2
+has no autolink extension. Heading permalinks add no value to print.
 
 ## Frontmatter
 
@@ -213,17 +252,18 @@ pdf:
   line-height: 1.5
 paper: A4                           # A4 | Letter | "210mm 297mm" (PDF/HTML)
 margin: "20mm 18mm"                 # any CSS @page margin
-pageBreaks: h2                      # h2 (each ## a new page) | none | manual
 ---
 ```
 
 The block is read as the engine parses it, so `---`, `--- yaml` and `---json` all
 work; `json` content is parsed as JSON, anything else as `key: value` lines with
-`# comments` dropped. `author` also becomes the PDF's Author, and every PDF carries a
-heading outline (bookmarks).
+`# comments` dropped. A title defaults to the first heading, then the input
+filename. Scalar lists in text fields are joined with commas; objects and nested
+values are ignored with a warning. `author` also becomes the PDF's Author, and
+every PDF carries a heading outline (bookmarks).
 
-**Page breaks.** `h2` (default) starts each top-level section on a fresh page; `none`
-lets content flow; `manual` breaks only at an explicit page break in the source.
+**Page breaks.** Content flows; a heading never starts a new page. A page breaks
+where it is full or at an explicit page break in the source.
 Write an explicit break as a thematic break with the class `page-break`:
 
 ```carve
@@ -254,14 +294,22 @@ found are in [docs/rendering.md](../docs/rendering.md).
 | `CARVE_RENDERER` | `auto` | Backend: `js`, `php`, or `auto` |
 | `CARVE_PHP_AUTOLOAD` | autodetect | Composer autoloader providing `MarkupCarve\Carve` (php) |
 | `CARVE_JS` | autodetect | carve-js dist dir or `dist/index.js`, e.g. under `node_modules` (js) |
-| `CARVE_SMART_LOCALE` | `en` | Smart-quotes locale (js backend) |
+| `CARVE_SMART_LOCALE` | `en` | Smart-quotes locale (both backends) |
 | `CARVE_PDF_FOOTER` | Theme, document, or language default | Host footer template with `{page}`/`{pages}` placeholders; empty string disables it |
 | `CARVE_KATEX` | autodetect | KaTeX `dist/` dir for math typesetting |
 | `CARVE_MERMAID` | autodetect | `mermaid.min.js` for diagram rendering |
 | `CARVE_CHART` | autodetect | `chart.umd.js` for chart rendering |
+| `CARVE_GRAPHVIZ` | autodetect | `@hpcc-js/wasm-graphviz/dist/index.js` |
+| `CARVE_WAVEDROM` | autodetect | `wavedrom.unpkg.min.js` beside `skins/default.js`, with `json5` beside the package |
+| `CARVE_ABC` | autodetect | `abcjs-basic-min.js` |
+| `CARVE_VEGA` | autodetect | `vega/build` beside the Vega-Lite and embed builds |
+| `CARVE_PLANTUML_JAR` | unset | Local PlantUML jar; explicit opt-in |
+| `CARVE_PLANTUML_SERVER` | unset | PlantUML server; source is sent there |
 | `CHROME_BIN` | autodetect | Chrome/Chromium binary |
 | `CARVE_CHROME_NO_SANDBOX` | unset | `1` starts Chrome without its sandbox. Only for a host that cannot provide one; running as root does this automatically |
 | `CARVE_PDF_REMOTE_TIMEOUT` | `10` | Seconds per remote image with `--allow-remote` |
+| `CARVE_PDF_REMOTE_BUDGET` | `30` | Total seconds for all remote fetches with `--allow-remote` |
+| `CARVE_PDF_READY_TIMEOUT` | `20` | Seconds to wait for math and diagrams before printing with a warning |
 | `CARVE_PDF_REMOTE_MAX_BYTES` | `10485760` | Size limit per remote image with `--allow-remote` |
 
 The byline uses the primary subtag of `lang` for its author label and plain ISO date format. Supported languages are English, German, French, Spanish, Dutch, and Italian. Other languages use English labels. Dates in other formats stay as written.
@@ -271,6 +319,7 @@ The footer template accepts `{page}` and `{pages}`. The host's
 `footer`; an empty value removes page numbers.
 
 Code listings longer than 15 lines may split across pages. Shorter listings stay together.
+Table rows stay whole, while a long table can continue on another page.
 
 ## Themes
 
@@ -280,7 +329,7 @@ PDF-specific layers in `themes/`:
 - `carve-css/{tokens,core,extensions,recipes}.css` - byte-for-byte vendored from the
   stylesheet package so standalone installs cover the current rendered vocabulary.
 - `base.css` - the existing carve-pdf visual theme and compatibility overrides.
-- `print.css` - paged-media layer: `@page`, section page-breaks, header/byline.
+- `print.css` - paged-media layer: `@page`, explicit page breaks, header/byline.
 - `classic/` - bundled named theme with the original visual styles.
 
 ## Install (symlink onto PATH)
@@ -298,9 +347,9 @@ Check which version is on PATH with `crv2pdf --version`.
 
 ## Known limitations
 
-- **Tabs** are auto-labeled `Tab N` in static output; use `code-group` for labeled tabs.
+- **Tabs** require quoted titles on each `::: tab "Title"` block. Print output shows every panel with its title.
 - **Images** must use relative paths inside the document's directory, or `http(s)`
-  URLs together with `--allow-remote`. `data:` and `file:` URIs are neutralized by safe
+  URLs to public hosts together with `--allow-remote`. `data:` and `file:` URIs are neutralized by safe
   mode (an XSS defense inherited from carve-php).
 - **Untrusted documents.** Headless Chrome runs with its sandbox on, unless carve-pdf
   runs as root or `CARVE_CHROME_NO_SANDBOX=1` is set; in a container, prefer a non-root

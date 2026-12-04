@@ -167,8 +167,8 @@ pre.has-diff .line.diff.remove .diff-marker { color: #cf222e; }
 pre.mermaid { background: none; border: none; padding: 0; margin: 0 0 14px; text-align: center; break-inside: avoid; }
 pre.mermaid svg { max-width: 100%; height: auto; }
 
-/* chart.js: the <pre.chart> is replaced by a <canvas> at render time */
-pre.chart { background: none; border: none; padding: 0; margin: 0 0 14px; text-align: center; break-inside: avoid; }
+/* Chart.js draws a canvas inside the chart container at render time */
+div.chart { background: none; border: none; padding: 0; margin: 0 0 14px; text-align: center; break-inside: avoid; }
 canvas { max-width: 100%; break-inside: avoid; }
 
 /* ---- blockquote ---- */
@@ -208,6 +208,7 @@ li:has(> input[type="checkbox"])[data-task-state="?"]::before { content: "?"; co
 /* carve-css numbers the badge with counter(list-item), which a display:flex <li>
  * never increments; the engine's value attribute is the number itself. */
 ol.callouts > li[value]::before { content: attr(value); }
+.carve .callouts > li::before { box-sizing: border-box; }
 
 /* ---- definition lists ---- */
 dl { margin: 0 0 12px; }
@@ -332,13 +333,14 @@ details.spoiler { border-style: dashed; }
 .line-block { margin: 0 0 12px; }
 .line-block p { margin: 0; }
 
-/* ---- table of contents (ul.toc) ---- */
-ul.toc {
-  list-style: none; padding: 12px 16px; margin: 0 0 16px;
+/* ---- table of contents ---- */
+div.toc {
+  padding: 12px 16px; margin: 0 0 16px;
   background: #fafafa; border: 1px solid var(--line); border-radius: 8px;
 }
-ul.toc > li { margin: 2px 0; }
-ul.toc a { color: var(--ink); }
+div.toc ul { list-style: none; padding-inline-start: 18px; }
+div.toc li { margin: 2px 0; }
+div.toc a { color: var(--ink); }
 
 /* ---- footnotes ---- */
 [role="doc-noteref"] sup { font-weight: 600; }

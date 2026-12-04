@@ -1,6 +1,6 @@
 """Pygments lexer for the Carve markup language.
 
-Vendored from markup-carve/pygments-carve commit 12843183ed7cc2293294cdf6eb55ca651588945d (MIT) for offline PDF rendering.
+Vendored from markup-carve/pygments-carve commit 686d11d5767ecd1591a89e37818eed70ef9ed0b2 (MIT) for offline PDF rendering.
 
 Carve is a lightweight markup language for documents and the web. Its inline
 delimiters

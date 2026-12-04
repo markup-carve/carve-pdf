@@ -1,0 +1,5 @@
+.carve :is(div.abc, div.vega-lite, div.graphviz, div.wavedrom) {
+  display: block !important;
+  break-inside: avoid;
+  margin: 0 0 14px;
+}

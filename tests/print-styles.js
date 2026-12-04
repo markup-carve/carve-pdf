@@ -9,14 +9,12 @@
   const one = (sel) => document.querySelector(sel);
   const body = cs(document.body);
 
-  const startsPage = (el) => !!el && el.tagName === 'SECTION' && el.firstElementChild?.tagName === 'H2';
   const hrs = [...document.querySelectorAll('hr')].map((hr) => ({
     inEndnotes: !!hr.closest('[role="doc-endnotes"]'),
-    beforePageBreak: startsPage(hr.nextElementSibling)
-      || (!hr.nextElementSibling && startsPage(hr.parentElement?.nextElementSibling)),
     display: cs(hr).display,
   }));
 
+  const headingBreak = cs(one('h2')).breakBefore;
   const ins = one('ins');
   const s = one('s');
   const abbr = one('abbr[title]');
@@ -53,9 +51,22 @@
       return [name, el && { color: cs(el).color, weight: cs(el).fontWeight, style: cs(el).fontStyle }];
     })),
     diffMarkerIndent: cs(one('pre.has-diff .diff-marker')).textIndent,
+    calloutIndent: cs(one('pre .callout')).textIndent,
+    definitionBreak: cs(one('dt')).breakAfter,
+    tableBreak: cs(one('table')).breakInside,
+    rowBreak: cs(one('tbody tr')).breakInside,
+    headerWrap: { overflowWrap: cs(one('th')).overflowWrap, wordBreak: cs(one('th')).wordBreak, hyphens: cs(one('th')).hyphens },
+    leadIns: ['table', '.mermaid', '.chart'].map((selector) => {
+      const p = one(`p:has(+ ${selector})`);
+      return { selector, found: !!p, breakAfter: p ? cs(p).breakAfter : null };
+    }),
+    chartLibrary: typeof window.Chart !== 'undefined',
+    chartCanvas: document.querySelectorAll('.chart canvas').length,
+    literalMath: [...document.querySelectorAll('p')].find((p) => p.textContent.includes('Literal prose delimiter'))?.innerHTML ?? '',
     longBreak: cs(one('pre.carve-long')).breakInside,
     shortBreak: cs(one('pre:not(.carve-long)')).breakInside,
     hrs,
+    headingBreak,
     pageBreakHr: (() => {
       const hr = one('hr.page-break');
       return hr && { breakBefore: cs(hr).breakBefore, border: cs(hr).borderTopStyle, height: cs(hr).height };
@@ -85,11 +96,31 @@
       .map((t) => parseFloat(cs(t).fontSize)),
     bodySize: parseFloat(body.fontSize),
     bylineBreak: one('.doc-byline') ? cs(one('.doc-byline')).breakBefore : null,
-    tocLinks: document.querySelectorAll('nav.toc a').length,
+    tocLinks: document.querySelectorAll('.toc a').length,
     taskGlyphs: Object.fromEntries([...document.querySelectorAll('li > input[type="checkbox"]')]
       .map((box) => [box.getAttribute('aria-label') ?? (box.checked ? 'done' : 'open'), cs(box.parentElement, '::before').content])),
     calloutBadges: [...document.querySelectorAll('ol.callouts > li')].map((li) => cs(li, '::before').content),
     codeCallouts: [...document.querySelectorAll('pre b.callout')].map((b) => b.textContent),
+    lineOptions: (() => {
+      const pre = one('pre.line-numbers');
+      const lines = [...pre.querySelectorAll('.line')];
+      const badge = cs(one('ol.callouts > li'), '::before');
+      const twoDigitBadge = cs([...document.querySelectorAll('ol.callouts > li')][1], '::before');
+      pre.style.width = '190px';
+      const wrapRows = lines[0].getBoundingClientRect().height / parseFloat(cs(pre.querySelector('code')).lineHeight);
+      pre.style.width = '';
+      return {
+        numbers: lines.map((line) => line.dataset.lineNumber),
+        copiedText: pre.querySelector('code').textContent,
+        wrapRows,
+        gutterContent: cs(lines[0], '::before').content,
+        gutterSelection: cs(lines[0], '::before').userSelect,
+        highlight: cs(lines[1]).backgroundImage,
+        badgeSize: [badge.width, badge.height],
+        twoDigitBadgeSize: [twoDigitBadge.width, twoDigitBadge.height],
+        codeBadgeSize: [cs(one('pre b.callout')).width, cs(one('pre b.callout')).height],
+      };
+    })(),
     mathFenceInPre: !!one('pre.math'),
     mathFence: [...document.querySelectorAll('div.math.display')].some((m) => m.textContent.includes('\\sum')),
     attributedMathFence: one('#eq-attributed')?.tagName ?? null,

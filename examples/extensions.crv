@@ -1,0 +1,82 @@
+---yaml
+title: Carve PDF extensions
+headingNumbers:
+  minLevel: 2
+wikiBase: https://en.wikipedia.org/wiki
+---
+
+# Extensions
+
+## References and terms
+
+The citation :cite[carve] points to the bibliography. The :term[renderer] turns
+source into a page. :index[renderer]The renderer also appears in the index.
+A :wiki[Portable Document Format|wiki link] uses the configured base URL.
+
+::: bibliography
+:: carve
+: Carve 0.2 language documentation.
+:::
+
+::: glossary
+:: renderer
+: A program that turns Carve source into another format.
+:::
+
+## SVG image fence
+
+```img
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="50" viewBox="0 0 240 50"><rect x="1" y="1" width="238" height="48" fill="#e6efff" stroke="#3465a4"/><text x="20" y="31" fill="#17365d">Sanitized SVG</text></svg>
+```
+
+## Diagrams
+
+```dot
+digraph { source -> pdf }
+```
+
+```wavedrom
+{"signal":[{"name":"clock","wave":"p..."},{"name":"data","wave":"x.34","data":["one","two"]}]}
+```
+
+```abc
+X:1
+T:Short tune
+M:4/4
+L:1/4
+K:C
+C D E F|G A B c|
+```
+
+```vega-lite
+{"width":360,"height":140,"data":{"values":[{"part":"PHP","count":2},{"part":"JS","count":2}]},"mark":"bar","encoding":{"x":{"field":"part","type":"nominal"},"y":{"field":"count","type":"quantitative"}}}
+```
+
+```mermaid
+flowchart LR
+  Carve --> PDF
+```
+
+```chart
+{"type":"bar","data":{"labels":["PHP","JS"],"datasets":[{"label":"Backends","data":[1,1]}]}}
+```
+
+The D2 fence below stays as source code because the current browser bundle
+cannot render from the offline print page.
+
+```d2
+source -> pdf
+```
+
+The PlantUML block needs `--plantuml-jar PATH` or `--plantuml-server URL`.
+
+```plantuml
+@startuml
+Alice -> Bob: PDF
+@enduml
+```
+
+## Index
+
+::: index
+:::

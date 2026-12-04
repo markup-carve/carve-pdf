@@ -60,6 +60,10 @@ if python3 -c 'import pygments' 2>/dev/null; then
   has   "{.diff} keeps lexer state across lines" "$html" '<span class="diff-marker">+</span><span class="tok-k">echo</span>'
   # A marker-only first line must not shift the markers onto the wrong code.
   has   "{.diff} leading marker-only line keeps alignment" "$html" '<span class="line diff remove" style="--indent:1"><span class="diff-marker">-</span><span class="tok-nx">old</span>'
+  printf '```crv\n{$product}: Carve\n\n::youtube[ID]{title=T}\n```\n' > "$WORK/late-forms.crv"
+  "$HERE/crv2pdf.sh" "$WORK/late-forms.crv" "$WORK/late-forms.html" --html >/dev/null 2>&1
+  has   "crv snippet name is a variable"   "$WORK/late-forms.html" '<span class="tok-nv">$product</span>'
+  has   "crv leaf extension line is read"  "$WORK/late-forms.html" '<span class="tok-p">::</span><span class="tok-nf">youtube</span>'
   printf '{#lst .diff}\n```js\n-a\n+b\n```\n^ Listing #: Captioned diff\n' > "$WORK/diff-caption.crv"
   "$HERE/crv2pdf.sh" "$WORK/diff-caption.crv" "$WORK/diff-caption.html" --html >/dev/null 2>&1
   has   "captioned {.diff} listing is presented" "$WORK/diff-caption.html" '<span class="line diff add"'
@@ -126,11 +130,11 @@ d = json.load(open(sys.argv[1], encoding='utf-8'))
 out = []
 def v(ok, name): out.append(("ok" if ok else "FAIL") + "\t" + name)
 
-v(len(d["fences"]) == 19, f"19 fences in the DOM (saw {len(d['fences'])})")
+v(len(d["fences"]) == 24, f"24 fences in the DOM (saw {len(d['fences'])})")
 for r in d["diffRows"]:
     v(r["background"] not in ("rgba(0, 0, 0, 0)", "transparent"), f"diff {r['kind']} row is tinted ({r['background']})")
     v(abs(r["width"] - r["preWidth"]) <= 2, f"diff {r['kind']} row spans the block ({r['width']:.0f} of {r['preWidth']:.0f}px)")
-v(len(d["diffRows"]) == 10, f"10 tinted diff rows (saw {len(d['diffRows'])})")
+v(len(d["diffRows"]) == 13, f"13 tinted diff rows (saw {len(d['diffRows'])})")
 for p in d["fences"]:
     if p["lang"] is None:
         v(p["content"] in ("none", "normal"), f"unlabeled fence draws no label (content {p['content']})")

@@ -4,6 +4,12 @@
 
 Render Carve documents to paginated PDF through HTML and Chromium. The renderer uses the Carve 0.2 engines (carve-js and carve-php, pinned by commit in `engine-pins.json`). See the [Carve documentation](https://markup-carve.github.io/carve/).
 
+Features include citations and bibliographies, glossary links, indexes,
+sanitized SVG image fences, math, Mermaid, charts, Graphviz, WaveDrom, ABC,
+and Vega-Lite. Frontmatter can enable heading numbers and wiki links.
+PlantUML requires an explicit jar or server. See [rendering](docs/rendering.md)
+for dependencies and the D2 limitation.
+
 Use `--css FILE` for a stylesheet, `carve-pdf.css` beside an input for project
 defaults, or `--theme NAME|DIR` for a named visual theme. The
 [styling guide](docs/guide.md#custom-styling) covers order, safe frontmatter

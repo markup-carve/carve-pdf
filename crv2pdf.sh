@@ -17,6 +17,8 @@
 #   --allow-remote       also fetch http(s) images (size- and time-bounded)
 #   --link-base URL      resolve relative links against URL; without it they stay
 #                        relative in --html and print as plain text in a PDF
+#   --plantuml-jar PATH  render PlantUML with a local jar
+#   --plantuml-server URL  send PlantUML source to a server for SVG output
 #
 # Output format (default --pdf):
 #   --pdf   paginated PDF (render -> wrap -> Chrome print)
@@ -32,6 +34,7 @@
 #   CARVE_PHP_AUTOLOAD  composer autoloader providing MarkupCarve\Carve (php backend)
 #   CARVE_JS            carve-js checkout or dist/index.js (js backend)
 #   CARVE_KATEX         KaTeX dist/ dir for math typesetting (default: autodetect)
+#   CARVE_PLANTUML_JAR / CARVE_PLANTUML_SERVER  explicit PlantUML renderer
 #   CARVE_SMART_LOCALE  smart-quotes locale (default: en)
 #   CARVE_PDF_FOOTER    host footer template with {page}/{pages}; overrides theme
 #                       and document values. Empty disables the footer
@@ -62,9 +65,12 @@ INC_ARGS=()
 PRINT_ARGS=()
 WRAP_ARGS=()
 CSS_FILES=()
+PLANTUML_JAR="${CARVE_PLANTUML_JAR:-}"
+PLANTUML_SERVER="${CARVE_PLANTUML_SERVER:-}"
+META_FILE=""
 THEME=""
 POS=()
-usage() { echo "usage: crv2pdf <input.crv> [output] [--pdf|--html|--md|--txt] [--css FILE]... [--theme NAME|DIR] [--watch] [--out-dir DIR] [--include-root DIR] [--no-includes] [--allow-remote] [--link-base URL] [--version]" >&2; exit 2; }
+usage() { echo "usage: crv2pdf <input.crv> [output] [--pdf|--html|--md|--txt] [--css FILE]... [--theme NAME|DIR] [--watch] [--out-dir DIR] [--include-root DIR] [--no-includes] [--allow-remote] [--link-base URL] [--plantuml-jar PATH|--plantuml-server URL] [--version]" >&2; exit 2; }
 need_value() {  # need_value <flag> <remaining args...>
   [ $# -ge 2 ] || { echo "crv2pdf: $1 needs a value" >&2; usage; }
 }
@@ -87,6 +93,10 @@ while [ $# -gt 0 ]; do
     --theme=*) THEME="${1#--theme=}" ;;
     --link-base) need_value "$@"; WRAP_ARGS+=(--link-base "$2"); shift ;;
     --link-base=*) WRAP_ARGS+=(--link-base "${1#--link-base=}") ;;
+    --plantuml-jar) need_value "$@"; PLANTUML_JAR="$2"; PLANTUML_SERVER=""; shift ;;
+    --plantuml-jar=*) PLANTUML_JAR="${1#--plantuml-jar=}"; PLANTUML_SERVER="" ;;
+    --plantuml-server) need_value "$@"; PLANTUML_SERVER="$2"; PLANTUML_JAR=""; shift ;;
+    --plantuml-server=*) PLANTUML_SERVER="${1#--plantuml-server=}"; PLANTUML_JAR="" ;;
     --) shift; POS+=("$@"); break ;;
     # An unknown flag used to become the output path (`--bogus` wrote a PDF named --bogus).
     -?*) echo "crv2pdf: unknown option: $1" >&2; usage ;;
@@ -94,6 +104,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+[ -z "$PLANTUML_JAR" ] || [ -z "$PLANTUML_SERVER" ] || { echo "crv2pdf: choose one of CARVE_PLANTUML_JAR and CARVE_PLANTUML_SERVER" >&2; exit 2; }
 
 case "$FORMAT" in
   pdf|html|md|txt) ;;
@@ -184,6 +195,7 @@ fi
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/crv2pdf.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
+export CARVE_PLANTUML_NOTE_FILE="$WORK/plantuml-note"
 
 render_meta() {  # render_meta <in> -> the engine's frontmatter block on stdout
   case "$RENDERER" in
@@ -193,15 +205,17 @@ render_meta() {  # render_meta <in> -> the engine's frontmatter block on stdout
 }
 
 render() {  # render() <in> <format> -> writes $WORK/frag and $WORK/deps
+  local meta_args=(); [ -z "$META_FILE" ] || meta_args=(--frontmatter-json "$META_FILE")
   case "$RENDERER" in
-    php) php "$LIB/render.php" --format "$2" --deps "$WORK/deps" ${INC_ARGS[@]+"${INC_ARGS[@]}"} "$1" > "$WORK/frag" ;;
-    js)  node "$LIB/render.mjs" --format "$2" --deps "$WORK/deps" ${INC_ARGS[@]+"${INC_ARGS[@]}"} "$1" > "$WORK/frag" ;;
+    php) php "$LIB/render.php" --format "$2" --deps "$WORK/deps" ${INC_ARGS[@]+"${INC_ARGS[@]}"} ${meta_args[@]+"${meta_args[@]}"} "$1" > "$WORK/frag" ;;
+    js)  node "$LIB/render.mjs" --format "$2" --deps "$WORK/deps" ${INC_ARGS[@]+"${INC_ARGS[@]}"} ${meta_args[@]+"${meta_args[@]}"} "$1" > "$WORK/frag" ;;
     *)   echo "crv2pdf: unknown CARVE_RENDERER '$RENDERER' (want php|js|auto)" >&2; exit 2 ;;
   esac
 }
 
 build_one() {  # build_one <input.crv> <output>
   local in="$1" out="$2"
+  META_FILE=""
   if [ ! -f "$in" ]; then echo "crv2pdf: input not found: $in" >&2; return 1; fi
   if [ ! -r "$in" ]; then echo "crv2pdf: cannot read input: $in" >&2; return 1; fi
   if [ ! -d "$(dirname "$out")" ]; then echo "crv2pdf: output directory does not exist: $(dirname "$out")" >&2; return 1; fi
@@ -216,10 +230,18 @@ build_one() {  # build_one <input.crv> <output>
     return 0
   fi
 
-  render "$in" html || return 1
   # An engine without --meta leaves the file empty; meta.py then finds the block itself.
   render_meta "$in" > "$WORK/fm.json" 2>/dev/null || : > "$WORK/fm.json"
   python3 "$LIB/meta.py" "$in" "$WORK/fm.json" > "$WORK/meta.json" || return 1
+  META_FILE="$WORK/meta.json"
+  render "$in" html || return 1
+  if [ -n "$PLANTUML_JAR$PLANTUML_SERVER" ]; then
+    local plantuml_args=(--renderer "$RENDERER")
+    [ -z "$PLANTUML_JAR" ] || plantuml_args+=(--jar "$PLANTUML_JAR")
+    [ -z "$PLANTUML_SERVER" ] || plantuml_args+=(--server "$PLANTUML_SERVER")
+    python3 "$LIB/plantuml.py" "${plantuml_args[@]}" "$WORK/frag" "$WORK/plantuml-frag" || return 1
+    mv "$WORK/plantuml-frag" "$WORK/frag" || return 1
+  fi
   local srcdir; srcdir="$(cd "$(dirname "$in")" && pwd)"
   local project_root="$srcdir"
   [ -z "$INCLUDE_ROOT" ] || project_root="$(realpath "$INCLUDE_ROOT")"
@@ -231,8 +253,8 @@ build_one() {  # build_one <input.crv> <output>
   local mode=(); [ "$FORMAT" = "pdf" ] && mode=(--print)
   local asset_base=(); [ "$FORMAT" != "html" ] || asset_base=(--asset-base "$out")
   local theme_args=(); [ -z "$THEME_CONFIG" ] || theme_args=(--theme-config "$THEME_CONFIG")
-  python3 "$LIB/wrap.py" ${mode[@]+"${mode[@]}"} ${WRAP_ARGS[@]+"${WRAP_ARGS[@]}"} \
-    --footer-out "$WORK/footer" --header-out "$WORK/header" --css-deps-out "$WORK/css-deps" \
+  CARVE_PLANTUML_CONFIGURED="$([ -n "$PLANTUML_JAR$PLANTUML_SERVER" ] && echo 1 || echo 0)" python3 "$LIB/wrap.py" ${mode[@]+"${mode[@]}"} ${WRAP_ARGS[@]+"${WRAP_ARGS[@]}"} \
+    --footer-out "$WORK/footer" --header-out "$WORK/header" --css-deps-out "$WORK/css-deps" --source-name "$in" \
     ${asset_base[@]+"${asset_base[@]}"} ${theme_args[@]+"${theme_args[@]}"} ${custom[@]+"${custom[@]}"} \
     "$WORK/frag" "$WORK/meta.json" "$srcdir" "$WORK/doc.html" \
     "$THEMES/carve-css/tokens.css" "$THEMES/carve-css/core.css" \
@@ -248,14 +270,11 @@ build_one() {  # build_one <input.crv> <output>
   # Images may come from the input's directory, or the include root when one is set.
   local allow=(--allow-dir "$srcdir")
   if [ -n "$INCLUDE_ROOT" ]; then allow+=(--allow-dir "$INCLUDE_ROOT"); fi
-  allow+=(--allow-dir "$(dirname "$THEME_CSS")")
-  [ ! -f "$project_css" ] || allow+=(--allow-dir "$project_root")
-  for cssfile in "${CSS_FILES[@]}"; do allow+=(--allow-dir "$(dirname "$cssfile")"); done
   while IFS= read -r cssdep; do
-    [ -z "$cssdep" ] || allow+=(--allow-dir "$(dirname "$cssdep")")
+    [ -z "$cssdep" ] || allow+=(--allow-file "$cssdep")
   done < "$WORK/css-deps"
   allow+=(${PRINT_ARGS[@]+"${PRINT_ARGS[@]}"})
-  local author; author="$(python3 -c 'import json,sys; a=json.load(open(sys.argv[1])).get("author"); print(", ".join(map(str,a)) if isinstance(a,list) else (a or ""))' "$WORK/meta.json")"
+  local author; author="$(python3 -c 'import json,sys; a=json.load(open(sys.argv[1])).get("author"); fmt=lambda x: str(x).lower() if isinstance(x,bool) else str(x); print(", ".join(map(fmt,a)) if isinstance(a,list) and all(isinstance(x,(str,int,float,bool)) for x in a) else (fmt(a) if isinstance(a,(str,int,float,bool)) else ""))' "$WORK/meta.json")"
   if [ -n "$author" ]; then allow+=(--author "$author"); fi
 
   local footer; footer="$(cat "$WORK/footer")"
@@ -278,7 +297,7 @@ build_one() {  # build_one <input.crv> <output>
 
 out_for() {  # out_for <input> -> derived output path
   local in="$1" base
-  base="$(basename "${in%.*}").$FORMAT"
+  base="$(basename "$in")"; case "$base" in .*.*|?*.*) base="${base%.*}";; esac; base="$base.$FORMAT"
   if [ -n "$OUT_DIR" ]; then mkdir -p "$OUT_DIR"; echo "$OUT_DIR/$base";
   else echo "$(dirname "$in")/$base"; fi
 }
@@ -367,6 +386,19 @@ fi
 
 # --- batch mode -------------------------------------------------------------
 if [ "$BATCH" = "1" ]; then
+  if [ -n "$OUT_DIR" ]; then
+    seen_names=(); seen_inputs=()
+    for in in "${POS[@]}"; do
+      name="$(basename "$in")"; case "$name" in .*.*|?*.*) name="${name%.*}";; esac; name="$name.$FORMAT"
+      for i in "${!seen_names[@]}"; do
+        if [ "${seen_names[$i]}" = "$name" ]; then
+          echo "crv2pdf: output collision: ${seen_inputs[$i]} and $in both write $OUT_DIR/$name" >&2
+          exit 2
+        fi
+      done
+      seen_names+=("$name"); seen_inputs+=("$in")
+    done
+  fi
   rc=0
   for in in "${POS[@]}"; do
     build_one "$in" "$(out_for "$in")" || rc=1
@@ -376,5 +408,5 @@ fi
 
 # --- single-file mode -------------------------------------------------------
 IN="${POS[0]}"
-OUT="${POS[1]:-${IN%.*}.$FORMAT}"
+OUT="${POS[1]:-$(out_for "$IN")}"
 build_one "$IN" "$OUT"

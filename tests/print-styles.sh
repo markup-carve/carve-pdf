@@ -41,7 +41,7 @@ d = json.load(open(sys.argv[1], encoding='utf-8'))
 out = []
 def v(ok, name): out.append(("ok" if ok else "FAIL") + "\t" + name)
 
-body_hrs = [h for h in d["hrs"] if not h["inEndnotes"] and not h["beforePageBreak"]]
+body_hrs = [h for h in d["hrs"] if not h["inEndnotes"]]
 fonts = d["fonts"]
 for kind in ("body", "paragraph", "heading"):
     v(fonts[kind] == fonts["expected"] and "Times" not in fonts[kind],
@@ -62,12 +62,23 @@ for name, (color, weight, style) in palette.items():
     got = d["carveTokens"].get(name)
     v(got is not None and (got["color"], got["weight"], got["style"]) == (color, weight, style),
       f"carve fence {name} follows the syntax palette ({got})")
+v(d["calloutIndent"] == "0px", f"a code callout badge stays inside its line ({d['calloutIndent']})")
+v(d["definitionBreak"] == "avoid", "definition terms stay with their definitions")
+v(d["tableBreak"] == "auto" and d["rowBreak"] == "avoid", "long tables split between whole rows")
+v(d["headerWrap"] == {"overflowWrap": "break-word", "wordBreak": "normal", "hyphens": "auto"},
+  f"table headings break at words when possible ({d['headerWrap']})")
+for lead in d["leadIns"]:
+    v(lead["found"] and lead["breakAfter"] == "avoid", f"lead-in stays with {lead['selector']} ({lead})")
+if d["chartLibrary"]:
+    v(d["chartCanvas"] > 0, "Chart.js draws inside its chart container")
+else:
+    out.append("SKIP\tChart.js is not installed - charts are UNMEASURED")
+v('\\(not math\\)' in d["literalMath"] and 'katex' not in d["literalMath"], "literal math delimiters in prose stay literal")
 v(d["diffMarkerIndent"] == "0px", f"a diff marker stays inside its line ({d['diffMarkerIndent']})")
 note_hrs = [h for h in d["hrs"] if h["inEndnotes"]]
-page_hrs = [h for h in d["hrs"] if h["beforePageBreak"]]
-v(page_hrs and all(h["display"] == "none" for h in page_hrs), f"a break ending a section before a new page is dropped ({page_hrs})")
-v(body_hrs and all(h["display"] != "none" for h in body_hrs), f"a thematic break inside a section prints ({body_hrs})")
+v(body_hrs and all(h["display"] != "none" for h in body_hrs), f"every thematic break prints ({body_hrs})")
 v(note_hrs and all(h["display"] != "none" for h in note_hrs), f"the footnote separator prints ({note_hrs})")
+v(d["headingBreak"] == "auto", f"a top-level heading does not start a page ({d['headingBreak']})")
 pb = d["pageBreakHr"]
 v(pb == {"breakBefore": "page", "border": "none", "height": "0px"},
   f"a page-break thematic break starts a page and draws no rule ({pb})")
@@ -107,8 +118,17 @@ g = d["taskGlyphs"]
 states = {k: v for k, v in g.items() if k != "skipped task"}
 v(len(set(states.values())) == len(states) == 7, f"each task state has its own glyph ({g})")
 v(g.get("skipped task") == g.get("open task"), f"a [_] task is an open task ({g})")
-v(d["calloutBadges"] == ['"1"'], f"a callout list badge shows its number ({d['calloutBadges']})")
-v(d["codeCallouts"] == ["1"], f"the callout marker stays in highlighted code ({d['codeCallouts']})")
+v(d["calloutBadges"] == ['"1"', '"12"'], f"callout list badges show their numbers ({d['calloutBadges']})")
+v(d["codeCallouts"] == ["1", "12"], f"callout markers stay in highlighted code ({d['codeCallouts']})")
+opts = d["lineOptions"]
+v(opts["numbers"] == ["42", "43"] and "42" not in opts["copiedText"] and opts["gutterContent"] == '"42"' and opts["gutterSelection"] == "none",
+  f"line numbers are generated outside selectable code ({opts})")
+v(opts["wrapRows"] > 1, f"a numbered line wraps inside its row ({opts['wrapRows']})")
+v("linear-gradient" in opts["highlight"], "selected code row has a printed background")
+v(opts["badgeSize"][0] == opts["badgeSize"][1] and opts["codeBadgeSize"][0] == opts["codeBadgeSize"][1],
+  f"single-digit note badges are round ({opts})")
+v(float(opts["twoDigitBadgeSize"][0][:-2]) >= float(opts["twoDigitBadgeSize"][1][:-2]),
+  f"two-digit note badge is round or a pill ({opts['twoDigitBadgeSize']})")
 v(not d["mathFenceInPre"] and d["mathFence"], "a math fence is display math, not a code block")
 v(d["attributedMathFence"] == "DIV", f"a math fence with attributes keeps them and is display math ({d['attributedMathFence']})")
 print("\n".join(out))

@@ -82,7 +82,7 @@ def parse_lines(content: str, sep: str) -> dict:
             last = None
             continue
         last = kv.group(1)
-        if last == "pdf" and not kv.group(2).strip():
+        if last in ("pdf", "headingNumbers") and not kv.group(2).strip():
             out[last] = {}
             nested = last
         else:
