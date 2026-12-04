@@ -195,8 +195,8 @@ if ($heading === true || $heading === 'true') {
     fwrite(STDERR, "warning: ignoring headingNumbers: expected true or { minLevel: 1..6 }\n");
 }
 $wikiBase = $front['wikiBase'] ?? null;
-if ($wikiBase !== null && (!is_string($wikiBase) || !preg_match('~^https?://[^/\s?#]+(?:[^\s]*)$~i', $wikiBase))) {
-    fwrite(STDERR, "warning: ignoring wikiBase: expected absolute http(s) URL\n");
+if ($wikiBase !== null && (!is_string($wikiBase) || !preg_match('~^https?://[^/\s?#]+[^\s?#]*$~i', $wikiBase))) {
+    fwrite(STDERR, "warning: ignoring wikiBase: expected absolute http(s) URL without query or fragment\n");
     $wikiBase = null;
 }
 

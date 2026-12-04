@@ -215,7 +215,7 @@ costs, and fails only when no engine resolves.
 | ABC | By use | `abcjs`, `CARVE_ABC` |
 | Vega-Lite | By use | `vega`, `vega-lite`, `vega-embed`; `CARVE_VEGA` points to `vega/build` beside the other builds |
 | Heading numbers | Explicit opt-in | Frontmatter `headingNumbers: true` or `headingNumbers: { minLevel: N }` |
-| Wiki links | Explicit opt-in | Frontmatter `wikiBase` absolute HTTP(S) URL |
+| Wiki links | Explicit opt-in | Frontmatter `wikiBase`, an absolute HTTP(S) URL without query or fragment |
 | PlantUML | Explicit opt-in | `--plantuml-jar PATH`, `--plantuml-server URL`, `CARVE_PLANTUML_JAR`, or `CARVE_PLANTUML_SERVER` |
 
 Client libraries are inlined only when their element appears. A missing library

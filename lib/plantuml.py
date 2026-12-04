@@ -297,6 +297,10 @@ def sanitized_image(svg):
 
 
 for block in reversed(found):
+    # Code text is escaped, so a tag here is a code callout that belongs to the list below.
+    if "<" in block['body']:
+        print("plantuml: fence has code callouts; left unrendered", file=sys.stderr)
+        continue
     try:
         svg = svg_for(html.unescape(block['body']).strip() + "\n")
         replacement = sanitized_image(svg)

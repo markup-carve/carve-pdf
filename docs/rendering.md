@@ -45,8 +45,8 @@ Citations resolve against references in the document; external CSL-JSON files
 are not loaded.
 
 Heading numbers require `headingNumbers: true` or a mapping with `minLevel: N`
-(1 through 6). Wiki links require `wikiBase` set to an absolute HTTP(S) URL;
-invalid values warn and leave the text fallback. Neither is enabled by default.
+(1 through 6). Wiki links require `wikiBase` set to an absolute HTTP(S) URL without a query
+or fragment; invalid values warn and leave the text fallback. Neither is enabled by default.
 
 Bare URL autolink is unsupported because Carve 0.2 has no autolink extension.
 Heading permalinks add no value to print and are disabled. Inline `[...]{.fn}`

@@ -128,6 +128,15 @@ try:
             )
             assert result.returncode == 0 and "fence left unrendered" in result.stderr, backend
             assert transformed.read_text() == fragment.read_text(), backend
+            before_callout = len(seen)
+            fragment.write_text('<pre><code class="language-plantuml">@startuml\nA -&gt; B <b class="callout">1</b>\n@enduml</code></pre>')
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "lib/plantuml.py"), "--renderer", backend,
+                 "--server", f"http://127.0.0.1:{server.server_port}/plantuml", str(fragment), str(transformed)],
+                cwd=ROOT, env=env, text=True, capture_output=True, timeout=60,
+            )
+            assert result.returncode == 0 and "code callouts" in result.stderr, backend
+            assert transformed.read_text() == fragment.read_text() and len(seen) == before_callout, backend
             before_unconfigured = len(seen)
             result = subprocess.run(
                 [str(ROOT / "crv2pdf.sh"), "--html", str(directory / "main.crv"), str(directory / f"{backend}-plain.html")],

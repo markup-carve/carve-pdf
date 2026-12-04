@@ -94,6 +94,12 @@ if [[ " ${backends[*]} " == *" php "* && " ${backends[*]} " == *" js "* ]]; then
   cmp -s "$WORK/extension-options.php.html" "$WORK/extension-options.js.html" && ok "opt-in HTML matches across backends" || bad "opt-in HTML matches across backends"
 fi
 
+printf -- '---yaml\nwikiBase: https://example.org/wiki?view=1\n---\n\n:wiki[Page]\n' > "$WORK/wiki-query.crv"
+for be in "${backends[@]}"; do
+  render "$be" "$WORK/wiki-query.crv" "$WORK/wiki-query.$be.html"
+  hasnt "$be wikiBase with a query is ignored" "$WORK/wiki-query.$be.html" 'example.org/wiki?view=1'
+done
+
 cat > "$WORK/unsafe-svg.crv" <<'EOF'
 ```img
 <svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><image href="file:///etc/passwd"/><script>alert(1)</script><text x="1" y="10">safe</text></svg>
