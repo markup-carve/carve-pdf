@@ -158,6 +158,13 @@ runs:
           git -C _deps/carve-js log -1 --format='- carve-js `%h` %s'
         } | tee -a "$GITHUB_STEP_SUMMARY"
 
+    - name: Install optional browser libraries
+      shell: bash
+      run: |
+        npm install --prefix _deps/js --no-save --no-audit --no-fund \
+          katex mermaid chart.js @hpcc-js/wasm-graphviz wavedrom abcjs \
+          vega vega-lite vega-embed @terrastruct/d2
+
     - name: Require both renderer backends
       if: inputs.engines == 'main' || inputs.engines == 'pinned'
       shell: bash

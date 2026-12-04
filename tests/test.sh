@@ -43,6 +43,11 @@ if [ -n "${CI:-}" ] && [ ${#backends[@]} -ne 2 ]; then
   echo "CI requires both PHP and JS renderer backends" >&2
   exit 1
 fi
+if python3 "$HERE/tests/extensions.py" "${backends[@]}"; then
+  ok "PlantUML server and SVG sanitization"
+else
+  bad "PlantUML server and SVG sanitization"
+fi
 
 render() {  # render <backend> <fixture> <outfile>
   case "$1" in
@@ -50,6 +55,56 @@ render() {  # render <backend> <fixture> <outfile>
     js)  node "$LIB/render.mjs" "$2" > "$3" 2>/dev/null ;;
   esac
 }
+
+# The extension sample covers both client fence wrappers and document transforms.
+# Compare engine fragments so inline library versions and theme CSS cannot mask
+# a backend difference.
+for be in "${backends[@]}"; do
+  render "$be" "$HERE/examples/extensions.crv" "$WORK/extensions.$be.html"
+  has "$be citation entry" "$WORK/extensions.$be.html" '<ol class="references">'
+  has "$be glossary link" "$WORK/extensions.$be.html" 'href="#gloss-renderer"'
+  has "$be index list" "$WORK/extensions.$be.html" '<ul class="index">'
+  has "$be sanitized SVG" "$WORK/extensions.$be.html" 'data:image/svg+xml,'
+  has "$be numbered heading" "$WORK/extensions.$be.html" 'class="section-number"'
+  has "$be wiki URL" "$WORK/extensions.$be.html" 'https://en.wikipedia.org/wiki/Portable%20Document%20Format'
+  for feature in graphviz wavedrom abc vega-lite; do
+    has "$be $feature wrapper" "$WORK/extensions.$be.html" "class=\"$feature\""
+  done
+done
+if [[ " ${backends[*]} " == *" php "* && " ${backends[*]} " == *" js "* ]]; then
+  cmp -s "$WORK/extensions.php.html" "$WORK/extensions.js.html" && ok "extension HTML matches across backends" || bad "extension HTML matches across backends"
+fi
+
+cat > "$WORK/extension-options.crv" <<'EOF'
+---yaml
+headingNumbers: { minLevel: 2 }
+wikiBase: https://example.org/wiki/
+---
+# Unnumbered title
+## Numbered section
+
+:wiki[Hello!|page]
+EOF
+for be in "${backends[@]}"; do
+  render "$be" "$WORK/extension-options.crv" "$WORK/extension-options.$be.html"
+  has "$be inline heading options" "$WORK/extension-options.$be.html" '<h2><span class="section-number">1</span> Numbered section</h2>'
+  has "$be RFC3986 wiki page" "$WORK/extension-options.$be.html" 'https://example.org/wiki/Hello%21'
+done
+if [[ " ${backends[*]} " == *" php "* && " ${backends[*]} " == *" js "* ]]; then
+  cmp -s "$WORK/extension-options.php.html" "$WORK/extension-options.js.html" && ok "opt-in HTML matches across backends" || bad "opt-in HTML matches across backends"
+fi
+
+cat > "$WORK/unsafe-svg.crv" <<'EOF'
+```img
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><image href="file:///etc/passwd"/><script>alert(1)</script><text x="1" y="10">safe</text></svg>
+```
+EOF
+for be in "${backends[@]}"; do
+  render "$be" "$WORK/unsafe-svg.crv" "$WORK/unsafe-svg.$be.html"
+  has "$be SVG kept safe text" "$WORK/unsafe-svg.$be.html" 'data:image/svg+xml,'
+  hasnt "$be SVG removed local URL" "$WORK/unsafe-svg.$be.html" 'file:///etc/passwd'
+  hasnt "$be SVG removed script" "$WORK/unsafe-svg.$be.html" 'alert(1)'
+done
 
 for be in "${backends[@]}"; do
   echo "== backend: $be =="
@@ -449,7 +504,7 @@ hasnt "a stale pageBreaks key adds no break" "$WORK/flow.html" "h2 { break-befor
 # they hold whether or not a given dependency is installed here.
 echo "== preflight =="
 make -C "$HERE" check > "$WORK/check.out" 2>&1 || true
-for dep in renderer python3 pygments websocket-client chrome inotifywait katex mermaid chart.js; do
+for dep in renderer python3 pygments websocket-client chrome inotifywait katex mermaid chart.js @hpcc-js/wasm-graphviz wavedrom abcjs vega @terrastruct/d2; do
   has "make check reports $dep" "$WORK/check.out" "$dep"
 done
 has "make check separates required from optional" "$WORK/check.out" "optional:"

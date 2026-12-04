@@ -18,6 +18,7 @@ Follows the Carve 0.2 engines (carve-js and carve-php 0.2).
 
 ### Fixes
 
+- Process PlantUML after rendering so only rendered code blocks reach the jar or server, including blocks in includes and containers. Restore bibliography numbers, use one glossary border, scope WaveDrom styles, and keep diagrams that fit on their page.
 - Restore PHP tab panels and include warnings in Markdown and text exports. Align the TOC element and external autolink behavior across both engines.
 - Use only leading frontmatter for metadata, normalize scalar lists, and derive missing titles from the first heading or filename.
 - Reject batch output collisions and keep extensionless input filenames in default output paths.
@@ -29,6 +30,10 @@ Follows the Carve 0.2 engines (carve-js and carve-php 0.2).
 - A `{.page-break}` thematic break breaks the page without drawing a rule; `::: pagebreak` and `::: page-break` stay as aliases (#75).
 
 ### Improvements
+
+- Enable citations, glossary links, indexes, and sanitized SVG image fences in both backends.
+- Render Graphviz, WaveDrom, ABC, and Vega-Lite diagrams offline when their client libraries are installed.
+- Add frontmatter opt-ins for heading numbers and wiki links, plus explicit PlantUML jar and server options.
 
 - Run browser rendering checks against each available backend and require both engines in CI. Update the engine pins to the audited Carve 0.2 commits.
 - Update the guide, examples and fixtures for Carve 0.2 syntax and current print behavior.

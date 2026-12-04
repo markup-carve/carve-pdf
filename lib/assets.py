@@ -34,17 +34,31 @@ LIBRARIES = (
     ("CARVE_KATEX", "katex", "math renders as raw TeX", "dir"),
     ("CARVE_MERMAID", "mermaid", "diagrams stay source code", "file"),
     ("CARVE_CHART", "chart.js", "charts stay JSON", "file"),
+    ("CARVE_GRAPHVIZ", "@hpcc-js/wasm-graphviz", "graphviz stays source code", "file"),
+    ("CARVE_WAVEDROM", "wavedrom", "wavedrom stays source code", "wavedrom"),
+    ("CARVE_ABC", "abcjs", "abc stays source code", "file"),
+    ("CARVE_VEGA", "vega", "vega-lite stays source code", "vega"),
 )
 
 _RELATIVE = {
     "katex": ("katex", "dist"),
     "mermaid": ("mermaid", "dist", "mermaid.min.js"),
     "chart.js": ("chart.js", "dist", "chart.umd.js"),
+    "@hpcc-js/wasm-graphviz": ("@hpcc-js", "wasm-graphviz", "dist", "index.js"),
+    "wavedrom": ("wavedrom", "wavedrom.unpkg.min.js"),
+    "abcjs": ("abcjs", "dist", "abcjs-basic-min.js"),
+    "vega": ("vega", "build"),
 }
 
 
 def _usable(path, kind):
     # KaTeX is a directory, and only one holding katex.min.css is any use.
+    if kind == "vega":
+        root = Path(path)
+        return (root / "vega.min.js").is_file() and (root.parent.parent / "vega-lite/build/vega-lite.min.js").is_file() and (root.parent.parent / "vega-embed/build/vega-embed.min.js").is_file()
+    if kind == "wavedrom":
+        root = Path(path).parent
+        return Path(path).is_file() and (root / "skins/default.js").is_file() and (root.parent / "json5/dist/index.min.js").is_file()
     return Path(path, "katex.min.css").is_file() if kind == "dir" else Path(path).is_file()
 
 

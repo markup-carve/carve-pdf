@@ -74,6 +74,8 @@ base_dir = base_dir.resolve()
 asset_base_dir = (ASSET_BASE or out_path).resolve().parent
 
 fragment = frag_path.read_text(encoding="utf-8")
+if os.environ.get("CARVE_PLANTUML_CONFIGURED") != "1" and re.search(r'<code\b[^>]*(?<![\w:-])class="[^"]*language-(?:plantuml|puml)\b', fragment):
+    sys.stderr.write("wrap.py: plantuml/puml left unrendered: pass --plantuml-jar PATH or --plantuml-server URL\n")
 # Reveal all disclosure widgets (details + spoilers) in print - there is no
 # click to open a PDF. Adds `open` to any <details> that lacks it.
 fragment = re.sub(r"<details(?![^>]*\bopen\b)", "<details open", fragment)
@@ -103,7 +105,8 @@ LEXER_FALLBACKS = {
 }
 
 # Fence names that say "no language"; they get no label.
-UNLABELED_FENCES = {"", "text", "txt", "plain", "plaintext", "none", "mermaid", "chart"}
+DIAGRAM_FENCES = {"mermaid", "chart", "dot", "graphviz", "wavedrom", "abc", "vega-lite", "d2", "plantuml", "puml"}
+UNLABELED_FENCES = {"", "text", "txt", "plain", "plaintext", "none", *DIAGRAM_FENCES}
 
 FENCE_BLOCK = re.compile(r"<pre(?P<pre>[^>]*)><code(?P<code>[^>]*)>(?P<body>.*?)</code></pre>", re.DOTALL)
 
@@ -240,7 +243,7 @@ def highlight_code(fragment_html: str) -> str:
 
     def lexer_for(language: str, source: str):
         name = language.lower()
-        if highlight is None or not name or name in ("mermaid", "chart"):
+        if highlight is None or not name or name in DIAGRAM_FENCES:
             return None
         # stripnl=False keeps leading blank lines, which a `{.diff}` pairs with markers.
         if name in ("carve", "crv"):
@@ -272,7 +275,7 @@ def highlight_code(fragment_html: str) -> str:
         body, callouts = split_callouts(match.group("body"))
         source = html.unescape(body)
         language = fence_language(code_attrs)
-        if language.lower() in ("mermaid", "chart"):
+        if language.lower() in DIAGRAM_FENCES:
             return match.group(0)
         lexer = lexer_for(language, source)
         is_diff = "diff" in pre_classes(pre_attrs)
@@ -777,6 +780,10 @@ if margin_boxes:
 
 # Trusted project and CLI styles always come last. This includes their @page
 # rules, so hosts can replace the built-in footer or geometry outright.
+if re.search(r'<(?:ol class="references"|dl class="glossary"|ul class="index")', fragment):
+    style_parts.append(css_file(Path(__file__).resolve().parent.parent / "themes" / "generated-lists.css"))
+if re.search(r'class="(?:abc|vega-lite|graphviz|wavedrom)"', fragment):
+    style_parts.append(css_file(Path(__file__).resolve().parent.parent / "themes" / "diagram-layout.css"))
 if CUSTOM_CSS:
     style_parts.extend(css_file(p) for p in CUSTOM_CSS)
 if css:
@@ -800,9 +807,10 @@ def _library(env_name, feature, package, kind):
             f"wrap.py: ignoring ${env_name}={ignored!r}: not found there, trying the defaults\n"
         )
     if found is None:
+        names = "vega vega-lite vega-embed" if package == "vega" else package
         sys.stderr.write(
-            f"wrap.py: {feature} left unrendered: no {package} found. "
-            f"Install it (npm install {package}) or point ${env_name} at it.\n"
+            f"wrap.py: {feature} left unrendered: no {names} found. "
+            f"Install it (npm install {names}) or point ${env_name} at it.\n"
         )
     return found
 
@@ -828,7 +836,19 @@ def inline_katex_fonts(root: Path, kcss: str) -> str:
 
 
 def client_assets():
+    global fragment
     head_parts, lib_scripts, init_steps = [], [], []
+
+    def inline_script(path):
+        source = path.read_text(encoding="utf-8").replace("</script", "<\\/script")
+        return f"<script>{source}</script>"
+
+    def module_import(path):
+        # A blob URL lets an ES module run in the file: print page without
+        # exposing a node_modules path to Chrome.
+        source = path.read_text(encoding="utf-8")
+        literal = json.dumps(source).replace("<", "\\u003c")
+        return f"import(URL.createObjectURL(new Blob([{literal}],{{type:'text/javascript'}})))"
 
     # KaTeX (math) - synchronous render
     if 'class="math' in fragment:
@@ -848,7 +868,7 @@ def client_assets():
     if re.search(r'class="[^"]*\bmermaid\b', fragment):
         src = _library("CARVE_MERMAID", "mermaid diagrams", "mermaid", "file")
         if src:
-            lib_scripts.append(f"<script>{src.read_text(encoding='utf-8')}</script>")
+            lib_scripts.append(inline_script(src))
             init_steps.append(
                 "document.querySelectorAll('pre.mermaid').forEach(function(el){el.textContent=el.textContent;});"
                 # Mermaid draws at 16px in its own font; a diagram reads as part of the
@@ -865,7 +885,7 @@ def client_assets():
     if re.search(r'class="[^"]*\bchart\b', fragment):
         src = _library("CARVE_CHART", "charts", "chart.js", "file")
         if src:
-            lib_scripts.append(f"<script>{src.read_text(encoding='utf-8')}</script>")
+            lib_scripts.append(inline_script(src))
             init_steps.append(
                 "document.querySelectorAll('div.chart').forEach(function(el){"
                 "var cfg;try{cfg=JSON.parse(el.textContent);}catch(e){console.error(e);return;}"
@@ -876,6 +896,125 @@ def client_assets():
                 "el.replaceChildren(cv);if(window.Chart)new Chart(cv.getContext('2d'),cfg);});"
                 "await new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r);});});"
             )
+
+    if re.search(r'class="[^"]*\bgraphviz\b', fragment):
+        src = _library("CARVE_GRAPHVIZ", "graphviz diagrams", "@hpcc-js/wasm-graphviz", "file")
+        if src:
+            init_steps.append(
+                "try{"
+                f"const m=await {module_import(src)};const g=await m.Graphviz.load();"
+                "for(const el of document.querySelectorAll('pre.graphviz')){try{"
+                "const xml=new DOMParser().parseFromString(g.layout(el.textContent,'svg','dot'),'image/svg+xml');"
+                "if(xml.querySelector('parsererror'))throw Error('invalid Graphviz SVG');"
+                "const gradients=new Map();xml.querySelectorAll('linearGradient,radialGradient').forEach(grad=>{"
+                "const stop=grad.querySelector('stop');if(!stop)return;"
+                "const style=stop.getAttribute('style')||'';"
+                "const color=stop.getAttribute('stop-color')||(style.match(/(?:^|;)\\s*stop-color\\s*:\\s*([^;]+)/i)||[])[1];"
+                "if(color&&/^(?:#[0-9a-f]{3,8}|[a-z]+)$/i.test(color.trim()))gradients.set(grad.id,color.trim());});"
+                "xml.querySelectorAll('[fill]').forEach(n=>{const fill=n.getAttribute('fill');"
+                "const m=fill&&fill.match(/^url\\(\\s*#([^\\s)]+)\\s*\\)$/);"
+                "if(m)n.setAttribute('fill',gradients.get(m[1])||'none');});"
+                "xml.querySelectorAll('script,style,foreignObject,image,use,animate,animateMotion,animateTransform,set').forEach(n=>n.remove());"
+                "xml.querySelectorAll('*').forEach(n=>Array.from(n.attributes).forEach(a=>{"
+                "const k=a.name.toLowerCase(),v=a.value.trim();"
+                "if(k.startsWith('on')||k==='src'||k==='srcset'||k==='style'||/url\\s*\\(/i.test(v)||/(?:javascript|file|data):/i.test(v)||"
+                "((k==='href'||k==='xlink:href')&&!/^(?:https?:\\/\\/|#)/i.test(v)))n.removeAttribute(a.name);"
+                "}));"
+                "el.outerHTML='<div class=\"graphviz\" role=\"img\">'+new XMLSerializer().serializeToString(xml.documentElement)+'</div>';"
+                "}catch(e){console.error(e);}}"
+                "}catch(e){console.error(e);}"
+            )
+
+    if re.search(r'class="[^"]*\bwavedrom\b', fragment):
+        src = _library("CARVE_WAVEDROM", "wavedrom diagrams", "wavedrom", "wavedrom")
+        if src:
+            skin = src.parent / "skins" / "default.js"
+            json5 = src.parent.parent / "json5/dist/index.min.js"
+            lib_scripts.extend((inline_script(skin), inline_script(src), inline_script(json5)))
+            init_steps.append(
+                "const waveStyle=(WaveSkin.default.find(n=>Array.isArray(n)&&n[0]==='style')||[])[2]||'';"
+                "function waveTag(t){return /^(?:svg|g|defs|rect|line|path|polygon|polyline|circle|ellipse|text|tspan|title|desc|clipPath|linearGradient|radialGradient|stop|marker|pattern|symbol|use|style|div|span)$/i.test(t);}"
+                "function waveStyleAttr(v){return String(v).split(';').filter(Boolean).every(part=>{"
+                "const m=part.match(/^\\s*([a-z-]+)\\s*:\\s*([#a-z0-9.,%\\s-]+)\\s*$/i);"
+                "return m&&/^(?:fill|fill-opacity|stroke|stroke-width|stroke-opacity|stroke-dasharray|stroke-linecap|stroke-linejoin|stroke-miterlimit|opacity|font-size|font-family|font-style|font-weight|text-anchor|dominant-baseline|overflow|display|visibility)$/i.test(m[1]);});}"
+                "function waveAttr(k,val){const name=k.toLowerCase(),value=String(val);"
+                "if(name==='xmlns')return value==='http://www.w3.org/2000/svg';"
+                "if(name==='xmlns:xlink')return value==='http://www.w3.org/1999/xlink';"
+                "return /^[a-z_][a-z0-9_.:-]*$/i.test(k)&&!/[<>\"'\\\\]/.test(value)&&!name.startsWith('on')&&name!=='src'&&name!=='srcset'&&"
+                "(name!=='style'||waveStyleAttr(value))&&"
+                "((name!=='href'&&name!=='xlink:href')||/^#[a-z0-9_.:-]+$/i.test(value))&&"
+                "!/(?:https?|file|data|javascript|vbscript):/i.test(value)&&"
+                "!/url\\s*\\(\\s*['\"]?(?!#)/i.test(value);}"
+                "function safeWave(n,parent){if(!Array.isArray(n))return n;"
+                "let tag=n[0];if(tag==='a')tag='g';"
+                "if(!waveTag(tag))return null;"
+                "if(tag==='style'&&(parent!=='svg'||n.length!==3||n[2]!==waveStyle))return null;"
+                "const out=[tag];for(let j=1;j<n.length;j++){const v=n[j];"
+                "if(j===1&&v&&typeof v==='object'&&!Array.isArray(v)){const attrs={};"
+                "for(const [k,val] of Object.entries(v))if(waveAttr(k,val))attrs[k]=val;out.push(attrs);"
+                "}else if(Array.isArray(v)){const child=safeWave(v,tag);if(child)out.push(child);"
+                "}else if(typeof v==='string'||typeof v==='number'||typeof v==='boolean'){"
+                "out.push(v);}}return out;}"
+                "let i=0;for(const el of document.querySelectorAll('pre.wavedrom')){try{"
+                "const source=JSON5.parse(el.textContent);const tree=safeWave(wavedrom.renderAny(i++,source,WaveSkin,false,false),'');"
+                "if(!tree)throw Error('unsafe WaveDrom tree');"
+                "const xml=new DOMParser().parseFromString(wavedrom.onml.stringify(tree),'image/svg+xml');"
+                "if(xml.querySelector('parsererror'))throw Error('invalid WaveDrom SVG');"
+                "for(const n of Array.from(xml.querySelectorAll('*'))){"
+                "if(!waveTag(n.localName)||(n.localName==='style'&&"
+                "(n.parentElement!==xml.documentElement||n.textContent!==waveStyle))){n.remove();continue;}"
+                "for(const a of Array.from(n.attributes))if(!waveAttr(a.name,a.value))n.removeAttributeNode(a);}"
+                "if(!xml.documentElement||xml.documentElement.localName!=='svg')throw Error('unsafe WaveDrom SVG');"
+                # As an image, the skin's global text rules cannot reach other diagrams.
+                "const box=document.createElement('div');box.className='wavedrom';"
+                "const img=new Image();img.alt=el.getAttribute('aria-label')||'wavedrom';"
+                "img.src='data:image/svg+xml,'+encodeURIComponent(new XMLSerializer().serializeToString(xml.documentElement));"
+                "await img.decode();box.appendChild(img);el.replaceWith(box);"
+                "}catch(e){console.error(e);}}"
+            )
+
+    if re.search(r'class="[^"]*\babc\b', fragment):
+        src = _library("CARVE_ABC", "abc diagrams", "abcjs", "file")
+        if src:
+            lib_scripts.append(inline_script(src))
+            init_steps.append(
+                "document.querySelectorAll('pre.abc').forEach(function(el){try{"
+                "var source=el.textContent;var box=document.createElement('div');"
+                "box.className='abc';ABCJS.renderAbc(box,source,{responsive:'resize'});"
+                "el.replaceWith(box);}catch(e){console.error(e);}});"
+            )
+
+    if re.search(r'class="[^"]*\bvega-lite\b', fragment):
+        root = _library("CARVE_VEGA", "vega-lite diagrams", "vega", "vega")
+        if root:
+            for path in (root / "vega.min.js", root.parent.parent / "vega-lite/build/vega-lite.min.js", root.parent.parent / "vega-embed/build/vega-embed.min.js"):
+                lib_scripts.append(inline_script(path))
+            init_steps.append(
+                "for(const el of document.querySelectorAll('div.vega-lite')){"
+                "const raw=el.querySelector('script[type=\"application/json\"]');"
+                "const source=raw?raw.textContent:'';try{const spec=JSON.parse(source);"
+                "function check(v){if(Array.isArray(v)){v.forEach(check);return;}"
+                "if(v&&typeof v==='object'){if(v.usermeta&&typeof v.usermeta==='object')delete v.usermeta.embedOptions;"
+                "if(v.data&&typeof v.data==='object'&&'url' in v.data)throw Error('external Vega data blocked');"
+                "if(v.mark&&(v.mark==='image'||v.mark.type==='image'))throw Error('Vega image marks blocked');"
+                "Object.values(v).forEach(check);}}check(spec);"
+                "const loader=vega.loader();loader.load=async()=>{throw Error('external Vega resource blocked');};"
+                "loader.sanitize=async()=>{throw Error('external Vega resource blocked');};"
+                "await vegaEmbed(el,spec,{actions:false,renderer:'svg',loader});"
+                "}catch(e){console.error(e);"
+                "const pre=document.createElement('pre'),code=document.createElement('code');"
+                "code.className='language-vega-lite';code.textContent=source;"
+                "pre.appendChild(code);el.replaceWith(pre);}}"
+            )
+        else:
+            fragment = re.sub(
+                r'<div class="vega-lite"[^>]*><script type="application/json">(.*?)</script></div>',
+                lambda m: '<pre><code class="language-vega-lite">' + html.escape(m.group(1)) + '</code></pre>',
+                fragment, flags=re.S,
+            )
+
+    if 'language-d2' in fragment:
+        sys.stderr.write("wrap.py: d2 left unrendered: @terrastruct/d2 cannot run offline from a file: page under Chrome; $CARVE_D2 is unsupported\n")
 
     if not (head_parts or lib_scripts or init_steps):
         return "", ""
