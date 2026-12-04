@@ -136,6 +136,7 @@ try:
                 cwd=ROOT, env=env, text=True, capture_output=True, timeout=60,
             )
             assert result.returncode == 0 and "code callouts" in result.stderr, backend
+            assert "diagram source sent" not in result.stderr, backend
             assert transformed.read_text() == fragment.read_text() and len(seen) == before_callout, backend
             before_unconfigured = len(seen)
             result = subprocess.run(

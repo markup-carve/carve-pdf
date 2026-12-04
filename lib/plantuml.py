@@ -156,6 +156,11 @@ def dashed_path(path, pattern):
 
 
 found = list(plant_blocks(source))
+# Code text is escaped, so a tag here is a code callout that belongs to the list below.
+with_callouts = [block for block in found if "<" in block['body']]
+if with_callouts:
+    print("plantuml: fence has code callouts; left unrendered", file=sys.stderr)
+    found = [block for block in found if block not in with_callouts]
 if not found:
     write_output(source)
     sys.exit(0)
@@ -297,10 +302,6 @@ def sanitized_image(svg):
 
 
 for block in reversed(found):
-    # Code text is escaped, so a tag here is a code callout that belongs to the list below.
-    if "<" in block['body']:
-        print("plantuml: fence has code callouts; left unrendered", file=sys.stderr)
-        continue
     try:
         svg = svg_for(html.unescape(block['body']).strip() + "\n")
         replacement = sanitized_image(svg)
