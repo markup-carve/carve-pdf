@@ -261,7 +261,7 @@ def svg_for(diagram):
                 node.attrib["d"] = segments
         size = node.attrib.get("font-size", styles.get("font-size"))
         if node.tag.rsplit("}", 1)[-1] == "text" and size and re.fullmatch(r"\d+(?:\.\d+)?(?:px)?", size):
-            factor = float(size.removesuffix("px")) / 16
+            factor = float(size[:-2] if size.endswith("px") else size) / 16
             x, y = node.attrib.get("x", "0"), node.attrib.get("y", "0")
             if math.isfinite(factor) and re.fullmatch(r"-?\d+(?:\.\d+)?", x) and re.fullmatch(r"-?\d+(?:\.\d+)?", y):
                 px, py = float(x), float(y)
