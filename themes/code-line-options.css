@@ -1,6 +1,6 @@
 pre .line.code-highlight { background-image: linear-gradient(#ffe69a99, #ffe69a99); }
 pre.line-numbers .line { position: relative; }
-pre.line-numbers .line::before {
+.carve pre.line-numbers .line::before {
   content: attr(data-line-number);
   position: absolute;
   left: calc(-1 * var(--line-gutter));
