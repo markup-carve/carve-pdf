@@ -118,8 +118,17 @@ g = d["taskGlyphs"]
 states = {k: v for k, v in g.items() if k != "skipped task"}
 v(len(set(states.values())) == len(states) == 7, f"each task state has its own glyph ({g})")
 v(g.get("skipped task") == g.get("open task"), f"a [_] task is an open task ({g})")
-v(d["calloutBadges"] == ['"1"'], f"a callout list badge shows its number ({d['calloutBadges']})")
-v(d["codeCallouts"] == ["1"], f"the callout marker stays in highlighted code ({d['codeCallouts']})")
+v(d["calloutBadges"] == ['"1"', '"12"'], f"callout list badges show their numbers ({d['calloutBadges']})")
+v(d["codeCallouts"] == ["1", "12"], f"callout markers stay in highlighted code ({d['codeCallouts']})")
+opts = d["lineOptions"]
+v(opts["numbers"] == ["42", "43"] and "42" not in opts["copiedText"] and opts["gutterContent"] == '"42"' and opts["gutterSelection"] == "none",
+  f"line numbers are generated outside selectable code ({opts})")
+v(opts["wrapRows"] > 1, f"a numbered line wraps inside its row ({opts['wrapRows']})")
+v("linear-gradient" in opts["highlight"], "selected code row has a printed background")
+v(opts["badgeSize"][0] == opts["badgeSize"][1] and opts["codeBadgeSize"][0] == opts["codeBadgeSize"][1],
+  f"single-digit note badges are round ({opts})")
+v(float(opts["twoDigitBadgeSize"][0][:-2]) >= float(opts["twoDigitBadgeSize"][1][:-2]),
+  f"two-digit note badge is round or a pill ({opts['twoDigitBadgeSize']})")
 v(not d["mathFenceInPre"] and d["mathFence"], "a math fence is display math, not a code block")
 v(d["attributedMathFence"] == "DIV", f"a math fence with attributes keeps them and is display math ({d['attributedMathFence']})")
 print("\n".join(out))

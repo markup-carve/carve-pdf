@@ -31,6 +31,7 @@ Follows the Carve 0.2 engines (carve-js and carve-php 0.2).
 
 ### Improvements
 
+- Print code line numbers and highlighted lines, including captioned diffs and long listings, and round the note badges below code blocks.
 - Enable citations, glossary links, indexes, and sanitized SVG image fences in both backends.
 - Render Graphviz, WaveDrom, ABC, and Vega-Lite diagrams offline when their client libraries are installed.
 - Add frontmatter opt-ins for heading numbers and wiki links, plus explicit PlantUML jar and server options.

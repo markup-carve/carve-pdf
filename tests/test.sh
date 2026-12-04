@@ -480,6 +480,41 @@ else
   ok "version-gate refuses a tag the repo does not claim"
 fi
 
+# --- code fence line options -------------------------------------------------
+for be in "${backends[@]}"; do
+  output="$WORK/fences.$be.html"
+  if CARVE_RENDERER="$be" "$HERE/crv2pdf.sh" --html "$FIX/fences.crv" "$output" >/dev/null 2>&1 &&
+     python3 - "$output" <<'PY'
+import re, sys
+s = open(sys.argv[1], encoding="utf-8").read()
+def block(name):
+    match = re.search(r'<pre\b[^>]*\bid="' + name + r'"[^>]*>.*?</pre>', s, re.S)
+    assert match, name
+    return match.group()
+def lines(markup):
+    return re.findall(r'<span class="(line[^"]*)" style="--indent:[^"]*" data-line-number="([^"]*)">', markup)
+numbered = block("numbered")
+assert [int(n) for _, n in lines(numbered)] == [42, 43, 44, 45, 46]
+assert [i for i, (classes, _) in enumerate(lines(numbered), 1) if "code-highlight" in classes] == [1, 3, 4, 5]
+assert 'title="src/Lines.php"' in numbered
+figure = re.search(r'<figure\b[^>]*\bid="captioned"[^>]*>.*?</figure>', s, re.S)
+assert figure and "Listing 1: Changed call" in figure.group()
+captioned = re.search(r'<pre\b.*?</pre>', figure.group(), re.S).group()
+assert [int(n) for _, n in lines(captioned)] == [8, 9, 10]
+assert "code-highlight diff add" in captioned and 'title="src/diff.js"' in captioned
+noted = block("noted-diff")
+assert [int(n) for _, n in lines(noted)] == [12, 13]
+assert "code-highlight diff add" in noted and 'data-callout="6"' in noted
+unknown = block("unknown")
+assert [int(n) for _, n in lines(unknown)] == [1, 2]
+assert [i for i, (classes, _) in enumerate(lines(unknown), 1) if "code-highlight" in classes] == [2]
+long = block("long-lines")
+assert "carve-long" in long and [int(n) for _, n in lines(long)] == list(range(99, 119))
+assert [i for i, (classes, _) in enumerate(lines(long), 1) if "code-highlight" in classes] == [16]
+PY
+  then ok "$be fence line options"; else bad "$be fence line options"; fi
+done
+
 # --- wrap.py: page-geometry validation --------------------------------------
 echo "== wrap.py page geometry =="
 render "${backends[0]}" "$FIX/marks.crv" "$WORK/frag.html"

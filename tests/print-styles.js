@@ -101,6 +101,26 @@
       .map((box) => [box.getAttribute('aria-label') ?? (box.checked ? 'done' : 'open'), cs(box.parentElement, '::before').content])),
     calloutBadges: [...document.querySelectorAll('ol.callouts > li')].map((li) => cs(li, '::before').content),
     codeCallouts: [...document.querySelectorAll('pre b.callout')].map((b) => b.textContent),
+    lineOptions: (() => {
+      const pre = one('pre.line-numbers');
+      const lines = [...pre.querySelectorAll('.line')];
+      const badge = cs(one('ol.callouts > li'), '::before');
+      const twoDigitBadge = cs([...document.querySelectorAll('ol.callouts > li')][1], '::before');
+      pre.style.width = '190px';
+      const wrapRows = lines[0].getBoundingClientRect().height / parseFloat(cs(pre.querySelector('code')).lineHeight);
+      pre.style.width = '';
+      return {
+        numbers: lines.map((line) => line.dataset.lineNumber),
+        copiedText: pre.querySelector('code').textContent,
+        wrapRows,
+        gutterContent: cs(lines[0], '::before').content,
+        gutterSelection: cs(lines[0], '::before').userSelect,
+        highlight: cs(lines[1]).backgroundImage,
+        badgeSize: [badge.width, badge.height],
+        twoDigitBadgeSize: [twoDigitBadge.width, twoDigitBadge.height],
+        codeBadgeSize: [cs(one('pre b.callout')).width, cs(one('pre b.callout')).height],
+      };
+    })(),
     mathFenceInPre: !!one('pre.math'),
     mathFence: [...document.querySelectorAll('div.math.display')].some((m) => m.textContent.includes('\\sum')),
     attributedMathFence: one('#eq-attributed')?.tagName ?? null,
