@@ -158,9 +158,9 @@ Output is **equivalent, not byte-identical**; [rendering.md](rendering.md#extens
 lists what each backend renders. `--md` and `--txt` use the 0.2 Markdown and plain-text exports of
 the engine the backend runs.
 
-Carve 0.2 is not released yet. CI builds both engines from the
-commits that `engine-pins.json` names. Locally, point the backends at a checkout of
-each engine's `main`.
+CI builds both engines from the release tags that `engine-pins.json` names.
+Locally, point the backends at an installed 0.2 package or a checkout of each
+engine's `main`.
 
 Point the backend at its library:
 - `CARVE_PHP_AUTOLOAD` - a `vendor/autoload.php` providing `MarkupCarve\Carve`,
@@ -323,7 +323,7 @@ Table rows stay whole, while a long table can continue on another page.
 
 ## Themes
 
-Styling is the released `carve-css` 0.1.7 construct vocabulary followed by two
+Styling is the vendored `carve-css` construct vocabulary followed by two
 PDF-specific layers in `themes/`:
 
 - `carve-css/{tokens,core,extensions,recipes}.css` - byte-for-byte vendored from the

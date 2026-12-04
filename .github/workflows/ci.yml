@@ -18,7 +18,7 @@ permissions:
 # Each job declares timeout-minutes so a hung step fails fast
 # instead of inheriting the 360-minute GitHub default.
 jobs:
-  # main is the Carve 0.2 port: both engines are built from the commits engine-pins.json names.
+  # Both engines are built from the published release tags engine-pins.json names.
   engines-main:
     name: engines from main
     runs-on: ubuntu-latest
@@ -27,7 +27,7 @@ jobs:
       - name: Checkout carve-pdf
         uses: actions/checkout@v7
 
-      - name: Set up the pinned 0.2 engines and gate dependencies
+      - name: Set up the pinned 0.2 releases and gate dependencies
         uses: ./.github/actions/setup
         with:
           engines: pinned

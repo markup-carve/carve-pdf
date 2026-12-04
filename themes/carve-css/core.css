@@ -16,8 +16,13 @@
 .carve {
   color: var(--carve-ink);
   background: var(--carve-surface);
-  font-family: var(--carve-font-body);
   line-height: var(--carve-line-height);
+}
+
+/* Zero specificity, so a host rule such as `body { font-family }` wins when
+ * `.carve` sits on that element. An unset token leaves the font inherited. */
+:where(.carve) {
+  font-family: var(--carve-font-body);
 }
 
 /* --- Sections and headings ------------------------------------------------ */
@@ -41,6 +46,13 @@
   line-height: 1.25;
   margin-block: 0 var(--carve-space-3);
   text-wrap: balance;
+}
+/* C2-H-021: a heading shifted past level 6 renders as an ARIA heading div. */
+.carve [role="heading"] {
+  font-family: var(--carve-font-heading);
+  font-weight: 700;
+  line-height: 1.25;
+  margin-block: 0 var(--carve-space-3);
 }
 
 /* The permalink anchor the heading-permalinks extension adds. Hidden until the
@@ -167,6 +179,16 @@
   font-size: var(--carve-font-size-small);
 }
 
+/* These two shapes come from supplied 0.2 trees (C2-H-142 and C2-H-151). */
+.carve .smallcaps {
+  font-variant-caps: small-caps;
+}
+.carve .equation-number {
+  color: var(--carve-ink-soft);
+  font-size: var(--carve-font-size-small);
+  margin-inline-start: var(--carve-space-2);
+}
+
 /* --- Blocks -------------------------------------------------------------- */
 
 .carve p,
@@ -226,12 +248,191 @@
   overflow-x: auto;
 }
 
-/* `{.diff}` above a fence reaches the page as <pre class="diff">. The engine
- * marks no individual lines, so there is nothing here to colour green and red -
- * only the block itself to mark as a diff rather than as a listing. A host that
+/* `{.diff}` above a fence reaches the page as <pre class="diff">, or as
+ * <figure class="diff"> around a bare <pre> when the fence has a caption. The
+ * engine marks no individual lines, so there is nothing here to colour green
+ * and red - only the block itself to mark as a diff rather than as a listing. A host that
  * does mark lines (reveal-carve's plugin wraps them) paints them on top. */
-.carve pre.diff {
+.carve :is(pre.diff, figure.diff > pre) {
   border-inline-start: var(--carve-accent-width) solid var(--carve-border);
+}
+
+/* Code line options (carve#6791): `.line-numbers`, `data-line-start` and
+ * `data-highlight` reach <pre> unchanged, and the host highlighter splits the
+ * lines. Two line markups are styled: `span.line[data-line]` with
+ * `.highlighted`, and tempest/highlight's `.hl-gutter` and
+ * `.hl-line-highlighted`. The gutter is generated or unselectable, so copying
+ * the code never copies the numbers. */
+.carve pre :is(.line, .hl-line-highlighted) {
+  display: inline-block;
+  box-sizing: border-box;
+  /* A corner label reserves room at the end; the line still spans under it. */
+  min-width: calc(100% + var(--carve-code-end-room, 0px));
+  margin-inline-end: calc(-1 * var(--carve-code-end-room, 0px));
+}
+/* A hanging indent, so a host that wraps long lines keeps them off the gutter. */
+.carve pre.line-numbers .line {
+  --carve-code-gutter-span: calc(var(--carve-code-gutter-width) + var(--carve-space-2) + var(--carve-border-width) + var(--carve-space-3));
+  padding-inline-start: var(--carve-code-gutter-span);
+  text-indent: calc(-1 * var(--carve-code-gutter-span));
+}
+.carve pre.line-numbers .line::before {
+  content: attr(data-line);
+  content: attr(data-line) / "";
+}
+.carve pre.line-numbers .line::before,
+.carve pre .hl-gutter {
+  display: inline-block;
+  box-sizing: content-box;
+  min-width: var(--carve-code-gutter-width);
+  margin-inline-end: var(--carve-space-3);
+  padding-inline-end: var(--carve-space-2);
+  border-inline-end: var(--carve-border-width) solid var(--carve-rule);
+  color: var(--carve-code-line-number);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  text-indent: 0;
+  user-select: none;
+}
+.carve pre :is(.line.highlighted, .hl-line-highlighted) {
+  background: var(--carve-code-line-highlight);
+  box-shadow: calc(-1 * var(--carve-accent-width)) 0 0 var(--carve-code-line-marker);
+}
+/* An empty marked line still needs a line box for its band. */
+.carve pre .line.highlighted:empty::after {
+  content: "\200b";
+}
+
+/* Code block chrome: a host script wraps a <pre> in `.code-block` >
+ * `.code-body` and puts a `.code-copy` button in the corner of the body, shown
+ * on hover and focus; its `.code-copy-text` stays visually hidden until a copy
+ * succeeds. A fenced title adds a `.code-header` bar above the body with
+ * `.code-title` (the `title` attribute) and `.code-lang` (from `language-*`).
+ * Without a title, `.code-lang` sits in the body's corner and gives way to
+ * the button, so the block costs no height. */
+.carve .code-block {
+  margin-block: 0 var(--carve-space-4);
+}
+.carve .code-group-panel > .code-block {
+  margin-block-end: 0;
+}
+.carve .code-body {
+  position: relative;
+}
+.carve .code-body > pre {
+  margin: 0;
+}
+.carve .code-header + .code-body > pre {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+  border-block-start: 0;
+}
+.carve .code-header {
+  display: flex;
+  align-items: center;
+  gap: var(--carve-space-2);
+  min-height: 2.25rem;
+  padding-inline: var(--carve-space-3);
+  background: var(--carve-sunk);
+  border: var(--carve-border-width) solid var(--carve-rule);
+  border-start-start-radius: var(--carve-radius);
+  border-start-end-radius: var(--carve-radius);
+  font-family: var(--carve-font-mono);
+  font-size: var(--carve-font-size-small);
+  color: var(--carve-ink-soft);
+}
+.carve .code-title {
+  overflow: hidden;
+  color: var(--carve-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.carve .code-lang {
+  margin-inline-start: auto;
+  font-size: 0.85em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.carve .code-body > :is(.code-lang, .code-copy) {
+  position: absolute;
+  inset-block-start: var(--carve-space-1);
+  inset-inline-end: var(--carve-space-1);
+  z-index: 1;
+  font-family: var(--carve-font-mono);
+  font-size: var(--carve-font-size-small);
+  transition: opacity 0.15s;
+}
+/* A highlighter that makes <code> its own scroll box (highlight.js does)
+ * would clip marked lines at its edge; the <pre> scrolls instead. */
+.carve .code-body > pre > code {
+  overflow: visible;
+}
+.carve .code-body:has(> .code-lang) > pre {
+  --carve-code-end-room: 4em;
+  padding-inline-end: calc(var(--carve-space-3) + var(--carve-code-end-room));
+}
+.carve .code-body > .code-lang {
+  margin: 0;
+  padding: var(--carve-space-1) var(--carve-space-2);
+  color: var(--carve-ink-soft);
+  pointer-events: none;
+}
+.carve .code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--carve-space-1);
+  padding: var(--carve-space-1) var(--carve-space-2);
+  background: var(--carve-sunk);
+  border: var(--carve-border-width) solid var(--carve-rule);
+  border-radius: var(--carve-radius);
+  color: var(--carve-ink-soft);
+  cursor: pointer;
+  opacity: 0;
+}
+.carve .code-copy:hover {
+  color: var(--carve-ink);
+}
+.carve .code-copy:focus-visible {
+  outline: 2px solid var(--carve-accent);
+  outline-offset: 1px;
+}
+.carve .code-copy.is-copied {
+  color: var(--carve-success);
+}
+.carve .code-copy-icon {
+  display: inline-flex;
+}
+.carve .code-copy:not(.is-copied) .code-copy-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.carve .code-block:is(:hover, :focus-within) .code-copy,
+.carve .code-copy.is-copied {
+  opacity: 1;
+}
+.carve .code-block:is(:hover, :focus-within) .code-body > .code-lang,
+.carve .code-body:has(> .code-copy.is-copied) > .code-lang {
+  opacity: 0;
+}
+/* Without hover both stay visible, the label beside the button. */
+@media (hover: none) {
+  .carve .code-copy {
+    opacity: 0.8;
+  }
+  .carve .code-body > .code-lang,
+  .carve .code-block:is(:hover, :focus-within) .code-body > .code-lang {
+    inset-inline-end: 2.5rem;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .carve .code-body > :is(.code-lang, .code-copy) {
+    transition: none;
+  }
 }
 
 /* `::: |` is a line block: the engine keeps the author's line breaks with <br>,
@@ -258,10 +459,26 @@
   border-block-start: var(--carve-border-width) solid var(--carve-rule);
   margin-block: var(--carve-space-6);
 }
+/* Page-break convention (carve#6793): print.css breaks the page here. */
+.carve hr.page-break {
+  border-block-start-style: dashed;
+}
 
-/* Task list items. The engine emits a disabled <input type="checkbox"> with an
- * aria-label, inline in the item text. */
-.carve li > input[type="checkbox"] {
+/* Task list items (C2-H-032). A list may mix task and plain items, so every
+ * rule keys on `li.task`; the box is a disabled checkbox right behind `<li>`. */
+:root {
+  --carve-task-check-icon: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' d='M3 7l3 3 7-7'/%3E%3C/svg%3E");
+}
+/* Keep the dark stroke in sync with the dark --carve-surface in tokens.css. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --carve-task-check-icon: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%2314171b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' d='M3 7l3 3 7-7'/%3E%3C/svg%3E");
+  }
+}
+:root[data-theme="dark"] {
+  --carve-task-check-icon: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%2314171b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' d='M3 7l3 3 7-7'/%3E%3C/svg%3E");
+}
+.carve li.task > input[type="checkbox"] {
   margin-inline-end: var(--carve-space-2);
   /* Drawn by hand: browsers grey a disabled box and ignore accent-color on it,
    * so a checked and an open task looked alike. The list is a document, not a form. */
@@ -274,79 +491,82 @@
   background: var(--carve-surface);
   opacity: 1;
 }
-.carve li > input[type="checkbox"]:checked {
-  border-color: var(--carve-accent);
-  background: var(--carve-accent);
-  box-shadow: inset 0 0 0 0.15em var(--carve-surface);
+.carve li.task > input[type="checkbox"]:checked {
+  border-color: var(--carve-task-check-fill, var(--carve-success));
+  background: var(--carve-task-check-fill, var(--carve-success)) var(--carve-task-check-icon) center / 80% 80% no-repeat;
 }
-/* The fill is a background, which print may drop and forced colors repaint;
- * the native box draws a real checkmark there. */
+/* Printing and forced colors restore the native checkmark. */
 @media print, (forced-colors: active) {
-  .carve li > input[type="checkbox"],
-  .carve li > input[type="checkbox"]:checked {
+  .carve li.task > input[type="checkbox"],
+  .carve li.task > input[type="checkbox"]:checked {
     appearance: auto;
-    box-shadow: none;
+    background-image: none;
   }
 }
-/* The box replaces the bullet: it floats into the marker column, the text starts
- * where a plain list's does, and a loose item's first paragraph sits beside the
- * box. A plain list nested in a task keeps its bullets, and an ordered list keeps
- * its numbers. Without a logical float the bullet-then-box line stays.
- * A task list names itself (spec PART 19); output from an engine that predates
- * the class is reached through a gated `:has()` instead. */
+/* The box floats so a loose item's `<p>` sits beside it. In a bullet list it
+ * replaces the bullet and hangs into the marker column, so its text starts where
+ * a plain sibling's does. In an ordered list the number stays and the box takes
+ * the text gap after it. Without a logical float the box stays inline. */
 @supports (float: inline-start) {
-  .carve ul.task-list > li {
+  .carve ul.task-list > li.task {
     list-style: none;
   }
-  .carve ul.task-list > li > input[type="checkbox"]:first-child {
+  .carve ul.task-list > li.task > input[type="checkbox"]:first-child,
+  .carve ol.task-list > li.task > input[type="checkbox"]:first-child {
     float: inline-start;
     /* The base rule's 1em box is in the UA's control font (13.3px in Chromium
-     * and Firefox, 16px in WebKit); the hang below needs the text's em. */
+     * and Firefox, 16px in WebKit); the float needs the text's em. */
     font-size: inherit;
-    margin-block: calc((var(--carve-line-height) - 1) * 0.5em) 0;
-    margin-inline: calc(-1em - var(--carve-space-2)) var(--carve-space-2);
+    margin-block: calc((var(--carve-line-height) - 1) * 0.5em - 0.1em) 0;
+    margin-inline: 0 var(--carve-space-2);
+  }
+  .carve ul.task-list > li.task > input[type="checkbox"]:first-child {
+    margin-inline-start: calc(-1em - var(--carve-space-2));
   }
 }
-@supports selector(:has(> a)) and (float: inline-start) {
-  .carve ul > li:has(> input[type="checkbox"]:first-child) {
-    list-style: none;
-  }
-  .carve ul > li > input[type="checkbox"]:first-child {
-    float: inline-start;
-    font-size: inherit;
-    margin-block: calc((var(--carve-line-height) - 1) * 0.5em) 0;
-    margin-inline: calc(-1em - var(--carve-space-2)) var(--carve-space-2);
-  }
-}
-/* A done item names itself too, so its text recedes like a dropped task's,
- * without the strike that marks a dropped one. */
-.carve li[data-task-state="x"] {
+/* Completed task text recedes while its checked box keeps the state visible. */
+.carve li.task[data-task-state="x"] {
   color: var(--carve-ink-soft);
+}
+.carve li.task[data-task-state="x"] > ul,
+.carve li.task[data-task-state="x"] > ol {
+  color: var(--carve-ink);
 }
 
-/* The four extended states. `[-]`, `[_]`, `[>]` and `[?]` all render the same
- * unchecked box, so without a rule here they are indistinguishable from an open
- * task and from each other; the engine names the authored character on the item
- * so a stylesheet can tell them apart (spec PART 19, HTML serialization). The
- * signal is on the box rather than on injected text, which keeps the item's
- * accessible name as the engine wrote it. */
-.carve li[data-task-state] > input[type="checkbox"] {
+/* `_` spells the same open state as a space. The remaining extended states
+ * need distinct marks on the box; the engine keeps their authored characters
+ * on the item for styling and round trips. */
+.carve li.task[data-task-state] > input[type="checkbox"] {
   outline-offset: 2px;
 }
-.carve li[data-task-state="-"] > input[type="checkbox"] {
-  opacity: 0.55;
+.carve li.task[data-task-state="-"] > input[type="checkbox"] {
+  border-color: var(--carve-ink-soft);
+  background-image: linear-gradient(var(--carve-ink-soft), var(--carve-ink-soft));
+  background-position: center;
+  background-size: 60% 2px;
+  background-repeat: no-repeat;
 }
-.carve li[data-task-state="-"] {
-  color: var(--carve-ink-soft);
-  text-decoration: line-through;
+.carve li.task[data-task-state="/"] > input[type="checkbox"] {
+  border-color: var(--carve-accent);
+  background-color: var(--carve-accent-soft);
+  background-image: linear-gradient(135deg, transparent 38%, var(--carve-accent) 39% 61%, transparent 62%);
+  background-position: center;
+  background-size: 70% 70%;
+  background-repeat: no-repeat;
 }
-.carve li[data-task-state="_"] > input[type="checkbox"] {
-  outline: var(--carve-border-width) dashed var(--carve-neutral);
+.carve li.task[data-task-state="!"] > input[type="checkbox"] {
+  border-color: var(--carve-danger);
+  background-color: var(--carve-danger-wash);
+  background-image: linear-gradient(var(--carve-danger), var(--carve-danger)),
+    radial-gradient(circle, var(--carve-danger) 65%, transparent 70%);
+  background-position: center 30%, center 78%;
+  background-size: 2px 47%, 4px 4px;
+  background-repeat: no-repeat;
 }
-.carve li[data-task-state=">"] > input[type="checkbox"] {
+.carve li.task[data-task-state=">"] > input[type="checkbox"] {
   outline: var(--carve-border-width) solid var(--carve-accent);
 }
-.carve li[data-task-state="?"] > input[type="checkbox"] {
+.carve li.task[data-task-state="?"] > input[type="checkbox"] {
   outline: var(--carve-border-width) dotted var(--carve-ink-soft);
 }
 
@@ -360,11 +580,7 @@
 
 /* --- Admonitions --------------------------------------------------------- */
 
-/* <aside class="admonition TYPE"> plus an optional
- * <p class="admonition-title">. The type word comes from the source, so it is
- * an open vocabulary: the base rule has to stand on its own for a type this
- * package has never heard of, and the semantic colours below are additions
- * rather than requirements. */
+/* C2-H-154: one of the registered admonition kinds on an aside. */
 .carve .admonition {
   --carve-adm: var(--carve-neutral);
   --carve-adm-wash: var(--carve-neutral-wash);
@@ -387,23 +603,18 @@
   --carve-adm: var(--carve-info);
   --carve-adm-wash: var(--carve-info-wash);
 }
-.carve .admonition:is(.tip, .success, .hint) {
+.carve .admonition:is(.tip, .success) {
   --carve-adm: var(--carve-success);
   --carve-adm-wash: var(--carve-success-wash);
 }
-.carve .admonition:is(.warning, .caution, .attention) {
+.carve .admonition.warning {
   --carve-adm: var(--carve-warn);
   --carve-adm-wash: var(--carve-warn-wash);
 }
-.carve .admonition:is(.danger, .error, .bug) {
+.carve .admonition.danger {
   --carve-adm: var(--carve-danger);
   --carve-adm-wash: var(--carve-danger-wash);
 }
-.carve .admonition.important {
-  --carve-adm: var(--carve-accent);
-  --carve-adm-wash: var(--carve-accent-soft);
-}
-
 /* The label a `[ref]` on a container produces. */
 .carve .div-label {
   color: var(--carve-ink-soft);
@@ -483,6 +694,15 @@
   flex: 1 1 16rem;
   margin: 0;
 }
+/* The group's own caption is a flex item too; without a full row it sits
+ * beside the panels instead of under them. */
+.carve .carve-figure-group > figcaption {
+  flex: 1 0 100%;
+}
+/* A titled figure opener is a plain div in 0.2, not a figure group. */
+.carve div.figure {
+  margin-block-end: var(--carve-space-4);
+}
 
 /* --- Tables -------------------------------------------------------------- */
 
@@ -552,7 +772,66 @@
   text-decoration: none;
 }
 
-/* A citation, when the citations extension is on. */
+
+/* 0.2 core directives and math. */
+.carve .toc {
+  border: var(--carve-border-width) solid var(--carve-rule);
+  border-radius: var(--carve-radius);
+  padding: var(--carve-space-3) var(--carve-space-4);
+  margin-block-end: var(--carve-space-4);
+  background: var(--carve-sunk);
+  font-size: var(--carve-font-size-small);
+}
+.carve .toc ul {
+  list-style: none;
+  padding-inline-start: var(--carve-space-4);
+  margin-block: 0;
+}
+.carve .toc > ul {
+  padding-inline-start: 0;
+}
+.carve .toc a {
+  text-decoration: none;
+}
+.carve .toc a:hover {
+  text-decoration: underline;
+}
+/* An empty toc means the document had no headings to collect. Rendering an
+ * empty bordered box as if it were content is worse than rendering nothing. */
+.carve .toc:empty {
+  display: none;
+}
+
+.carve .glossary {
+  border-inline-start: var(--carve-accent-width) solid var(--carve-rule);
+  padding-inline-start: var(--carve-space-4);
+  margin-block-end: var(--carve-space-4);
+}
+.carve .references {
+  margin-block-end: var(--carve-space-4);
+  font-size: var(--carve-font-size-small);
+}
+.carve .references > p {
+  padding-inline-start: var(--carve-space-4);
+  text-indent: calc(-1 * var(--carve-space-4));
+  margin-block-end: var(--carve-space-2);
+}
+.carve .references:empty {
+  display: none;
+}
+
+.carve .math {
+  font-family: var(--carve-font-mono);
+}
+/* Display math is its own block and can be wider than the measure. */
+.carve .math.display {
+  display: block;
+  overflow-x: auto;
+  margin-block: var(--carve-space-4);
+  text-align: center;
+}
+
+/* A citation from the optional citations renderer. */
 .carve .citation {
   white-space: nowrap;
 }

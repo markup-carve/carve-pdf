@@ -12,14 +12,12 @@ of php/js is present and fails if neither is.
 ```
 
 CI (`.github/workflows/ci.yml`) runs it against both Carve 0.2 engines,
-built from the commits `engine-pins.json` names. To move a pin, change the commit there.
-A PHP row that carve-php 0.2 cannot pass yet is a named skip that points at its issue.
-The corpus job, which renders a sample of the Carve corpus on both backends and fails when
-the output drops words the corpus HTML carries, is off until it reads the
-0.2 examples (markup-carve/carve-pdf#65):
+built from the release tags `engine-pins.json` names. To move a pin, change the tag there.
+The corpus job renders 0.2 conformance examples on both backends and fails when
+the output drops words their expected HTML carries:
 
 ```bash
-python3 tests/corpus-content.py ../carve/tests/corpus --sample 300
+python3 tests/corpus-content.py _deps/carve-js/data/conformance/examples.json --sample 300
 ```
 
 The shared setup (engines, `websocket-client`, `poppler-utils`) is the composite
@@ -31,15 +29,16 @@ The version lives in two places: `CRV2PDF_VERSION` in `crv2pdf.sh`, which is wha
 `crv2pdf --version` prints, and the newest `## [x.y.z]` heading in `CHANGELOG.md`.
 Move both, then tag the commit that carries them.
 
-`.github/workflows/tag.yml` runs on every tag push. It refuses the tag unless its
-name agrees with both of those, and then runs the whole suite against the released
-engines, so the leak guard sits between a tag and a release rather than after it.
+`.github/workflows/release.yml` checks the version, draft notes, and suite against
+both published 0.2 engines. Its `tag` job waits for approval before creating the
+tag and publishing the draft. `.github/workflows/tag.yml` also checks tags pushed
+outside that workflow.
 
 Rehearse before tagging. The same workflow takes a tag name as a dispatch input and
 checks the branch you point it at:
 
 ```bash
-gh workflow run tag.yml --ref main -f tag=0.1.0
+gh workflow run tag.yml --ref main -f tag=0.2.0
 ```
 
 `tests/version-gate.sh <tag>` is the check on its own, and `tests/test.sh` runs it
