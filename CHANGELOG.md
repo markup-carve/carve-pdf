@@ -14,29 +14,29 @@ Follows the Carve 0.2 engines (carve-js and carve-php 0.2).
 
 - Ported to Carve 0.2. Both backends need a Carve 0.2 engine; a 0.1 engine no longer resolves. Run 0.1 sources through the 0.2 upgrade tool first (#66).
 - `auto` prefers the JS backend when both engines resolve (#66).
-- A top-level heading no longer starts a new page, and the `pageBreaks` frontmatter key is gone. Use an explicit `{.page-break}` thematic break where a page should end.
+- A top-level heading no longer starts a new page, and the `pageBreaks` frontmatter key is gone. Use an explicit `{.page-break}` thematic break where a page should end (#81).
 - Autolink and inline footnotes as endnotes are gone with the 0.1 extensions (#66).
 - Include warnings carry the 0.2 cause codes (`include-not-found`, `include-outside-root`, `include-cycle`) (#66).
 
 ### Fixes
 
-- Process PlantUML after rendering so only rendered code blocks reach the jar or server, including blocks in includes and containers. Restore bibliography numbers, use one glossary border, scope WaveDrom styles, and keep diagrams that fit on their page.
-- Restore PHP tab panels and include warnings in Markdown and text exports. Align the TOC element and external autolink behavior across both engines.
-- Use only leading frontmatter for metadata, normalize scalar lists, and derive missing titles from the first heading or filename.
-- Reject batch output collisions and keep extensionless input filenames in default output paths.
-- Limit stylesheet image access to referenced files. Refuse non-public remote addresses and bound all remote fetches to one time budget.
-- Report browser rendering errors and timeouts while still writing the PDF. Typeset only Carve math elements.
-- Keep code callout numbers visible, definition terms with definitions, and lead-ins with charts, tables and diagrams. Allow long tables to split between rows and prefer word boundaries in headers.
+- Process PlantUML after rendering so only rendered code blocks reach the jar or server, including blocks in includes and containers. Restore bibliography numbers, use one glossary border, scope WaveDrom styles, and keep diagrams that fit on their page (#83).
+- Restore PHP tab panels and include warnings in Markdown and text exports. Align the TOC element and external autolink behavior across both engines (#82).
+- Use only leading frontmatter for metadata, normalize scalar lists, and derive missing titles from the first heading or filename (#82).
+- Reject batch output collisions and keep extensionless input filenames in default output paths (#82).
+- Limit stylesheet image access to referenced files. Refuse non-public remote addresses and bound all remote fetches to one time budget (#82).
+- Report browser rendering errors and timeouts while still writing the PDF. Typeset only Carve math elements (#82).
+- Keep code callout numbers visible, definition terms with definitions, and lead-ins with charts, tables and diagrams. Allow long tables to split between rows and prefer word boundaries in headers (#82).
 
 - An export that produces no PDF now fails instead of exiting 0, an output path that is a directory is refused, and a failed `--watch` build stops the watch (#68, #70).
 - A `{.page-break}` thematic break breaks the page without drawing a rule; `::: pagebreak` and `::: page-break` stay as aliases (#75).
 
 ### Improvements
 
-- Print code line numbers and highlighted lines, including captioned diffs and long listings, and round the note badges below code blocks.
-- Enable citations, glossary links, indexes, and sanitized SVG image fences in both backends.
-- Render Graphviz, WaveDrom, ABC, and Vega-Lite diagrams offline when their client libraries are installed.
-- Add frontmatter opt-ins for heading numbers and wiki links, plus explicit PlantUML jar and server options.
+- Print code line numbers and highlighted lines, including captioned diffs and long listings, and round the note badges below code blocks (#84).
+- Enable citations, glossary links, indexes, and sanitized SVG image fences in both backends (#83).
+- Render Graphviz, WaveDrom, ABC, and Vega-Lite diagrams offline when their client libraries are installed (#83).
+- Add frontmatter opt-ins for heading numbers and wiki links, plus explicit PlantUML jar and server options (#83).
 
 - Run browser rendering checks against each available backend and require both engines in CI. Pin the engines, CSS, and lexer to their published Carve 0.2.0 releases.
 - Update the guide, examples and fixtures for Carve 0.2 syntax and current print behavior.
