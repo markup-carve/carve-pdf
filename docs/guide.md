@@ -191,7 +191,45 @@ costs, and fails only when no engine resolves.
 | KaTeX | math | math renders as raw TeX |
 | Mermaid | ` ```mermaid ` blocks | the diagram source stays visible |
 | Chart.js | ` ```chart ` blocks | the chart JSON stays visible |
+| Graphviz | ` ```dot ` / ` ```graphviz ` blocks | DOT source stays visible |
+| WaveDrom | ` ```wavedrom ` blocks | WaveJSON stays visible |
+| ABC | ` ```abc ` blocks | ABC notation stays visible |
+| Vega-Lite | ` ```vega-lite ` blocks | the JSON specification stays visible |
 | `inotifywait` | `--watch` responsiveness | `--watch` falls back to polling |
+
+## Extension switches
+
+| Extension | Enabled by | Dependency or setting |
+|---|---|---|
+| Citations and bibliography | Always; `:cite[key]` and `::: bibliography` / `::: references` | None |
+| Glossary | Always; `:term[word]` and `::: glossary` | None |
+| Index | Always; `:index[term]` and `::: index` | None |
+| SVG image fence | Always; ` ```img ` or ` ```image ` | Engine SVG sanitizer |
+| Tabs, details, spoiler, code groups, list tables | Always, when their syntax appears | None |
+| Code callouts, smart quotes, external links, table of contents | Always, when their syntax appears | `CARVE_SMART_LOCALE` sets quote locale |
+| Math | By use | KaTeX, `CARVE_KATEX` |
+| Mermaid | By use | `mermaid`, `CARVE_MERMAID` |
+| Chart | By use | `chart.js`, `CARVE_CHART` |
+| Graphviz / DOT | By use | `@hpcc-js/wasm-graphviz`, `CARVE_GRAPHVIZ` |
+| WaveDrom | By use | `wavedrom`, its default skin and `json5`, `CARVE_WAVEDROM` |
+| ABC | By use | `abcjs`, `CARVE_ABC` |
+| Vega-Lite | By use | `vega`, `vega-lite`, `vega-embed`; `CARVE_VEGA` points to `vega/build` beside the other builds |
+| Heading numbers | Explicit opt-in | Frontmatter `headingNumbers: true` or `headingNumbers: { minLevel: N }` |
+| Wiki links | Explicit opt-in | Frontmatter `wikiBase`, an absolute HTTP(S) URL without query or fragment |
+| PlantUML | Explicit opt-in | `--plantuml-jar PATH`, `--plantuml-server URL`, `CARVE_PLANTUML_JAR`, or `CARVE_PLANTUML_SERVER` |
+
+Client libraries are inlined only when their element appears. A missing library
+leaves the fence as source and prints a warning with its package and variable.
+Vega-Lite uses inline data values; external data URLs and image marks are
+blocked in the offline print page.
+Only rendered PlantUML code blocks are sent to the configured server when that
+option is used; the jar option runs locally. The returned SVG goes through the
+engine sanitizer.
+See [rendering.md](rendering.md) for the library paths and fallback behavior.
+
+D2 is unsupported in offline `file://` print pages because Chrome rejects the
+current bundle's worker. Bare URL autolink is unsupported because Carve 0.2
+has no autolink extension. Heading permalinks add no value to print.
 
 ## Frontmatter
 
@@ -261,6 +299,12 @@ found are in [docs/rendering.md](../docs/rendering.md).
 | `CARVE_KATEX` | autodetect | KaTeX `dist/` dir for math typesetting |
 | `CARVE_MERMAID` | autodetect | `mermaid.min.js` for diagram rendering |
 | `CARVE_CHART` | autodetect | `chart.umd.js` for chart rendering |
+| `CARVE_GRAPHVIZ` | autodetect | `@hpcc-js/wasm-graphviz/dist/index.js` |
+| `CARVE_WAVEDROM` | autodetect | `wavedrom.unpkg.min.js` beside `skins/default.js`, with `json5` beside the package |
+| `CARVE_ABC` | autodetect | `abcjs-basic-min.js` |
+| `CARVE_VEGA` | autodetect | `vega/build` beside the Vega-Lite and embed builds |
+| `CARVE_PLANTUML_JAR` | unset | Local PlantUML jar; explicit opt-in |
+| `CARVE_PLANTUML_SERVER` | unset | PlantUML server; source is sent there |
 | `CHROME_BIN` | autodetect | Chrome/Chromium binary |
 | `CARVE_CHROME_NO_SANDBOX` | unset | `1` starts Chrome without its sandbox. Only for a host that cannot provide one; running as root does this automatically |
 | `CARVE_PDF_REMOTE_TIMEOUT` | `10` | Seconds per remote image with `--allow-remote` |

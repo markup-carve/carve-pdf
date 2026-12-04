@@ -70,6 +70,97 @@ else
     if [ "$title" = "Content" ]; then ok "the PDF title survives the metadata update"
     else bad "the PDF title survives the metadata update (got '$title')"; fi
   fi
+
+  if python3 - "$HERE" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1] + '/lib')
+import assets
+assert assets.locate('@hpcc-js/wasm-graphviz', 'file')
+assert assets.locate('wavedrom', 'wavedrom')
+assert assets.locate('abcjs', 'file')
+assert assets.locate('vega', 'vega')
+PY
+  then
+    "$HERE/crv2pdf.sh" "$HERE/examples/extensions.crv" "$WORK/extensions.html" --html > "$WORK/extensions-html.out" 2>&1
+    "$HERE/crv2pdf.sh" "$HERE/examples/extensions.crv" "$WORK/extensions.pdf" > "$WORK/extensions-pdf.out" 2>&1
+    if python3 "$HERE/lib/probe_cdp.py" "$WORK/extensions.html" "$HERE/tests/extensions-layout.js" > "$WORK/extensions-layout.json" 2> "$WORK/extensions-layout.err"; then
+      if python3 - "$WORK/extensions-layout.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding='utf-8'))
+assert d['referencePadding'] == '24px', d
+assert d['glossaryBorders'] == ['3px', '0px'], d
+assert d['glossaryPadding'] == ['16px', '0px'], d
+assert d['indexPadding'] == '0px' and d['indexColumnGap'] != 'normal', d
+assert all(v == {'display': 'block', 'breakInside': 'avoid', 'marginBottom': '14px'} for v in d['diagrams'].values()), d
+assert d['waveImage'] == ['img:true'], d
+assert d['vegaFontSize'] == '10px', d
+PY
+      then ok "generated lists and diagram styles are scoped and sized"
+      else bad "generated lists and diagram styles are scoped and sized"; fi
+    else bad "diagram style probe failed ($(tr -d '\n' < "$WORK/extensions-layout.err" | cut -c1-200))"; fi
+    pdftotext -layout "$WORK/extensions.pdf" "$WORK/extensions.txt"
+    if grep -q 'The citation \[1\]' "$WORK/extensions.txt" && grep -qE '^[[:space:]]*1\.[[:space:]]+Carve 0.2 language documentation' "$WORK/extensions.txt"; then
+      ok "bibliography number matches the citation in print"
+    else bad "bibliography number matches the citation in print"; fi
+    if pdftotext -f 1 -l 1 "$WORK/extensions.pdf" - | grep -q 'Short tune'; then
+      ok "ABC music that fits stays on page one"
+    else bad "ABC music that fits stays on page one"; fi
+    cat > "$WORK/diagram-errors.crv" <<'EOF'
+```dot
+digraph {
+```
+
+```wavedrom
+{signal:[{name:'clk',wave:'p...'}]}
+```
+
+```abc
+X:1
+T:Still drawn
+K:C
+C D E F|
+```
+EOF
+    "$HERE/crv2pdf.sh" "$WORK/diagram-errors.crv" "$WORK/diagram-errors.pdf" > "$WORK/diagram-errors.out" 2>&1
+    pdftotext -layout "$WORK/diagram-errors.pdf" "$WORK/diagram-errors.txt"
+    if grep -q 'syntax error' "$WORK/diagram-errors.out"; then ok "bad Graphviz source reports a browser error"
+    else bad "bad Graphviz source reports a browser error"; fi
+    if grep -q 'clk' "$WORK/diagram-errors.txt" && ! grep -q 'signal:' "$WORK/diagram-errors.txt"; then ok "WaveDrom still renders after a bad diagram"
+    else bad "WaveDrom still renders after a bad diagram"; fi
+    if grep -q 'Still drawn' "$WORK/diagram-errors.txt" && ! grep -q 'K:C' "$WORK/diagram-errors.txt"; then ok "ABC still renders after a bad diagram"
+    else bad "ABC still renders after a bad diagram"; fi
+  else
+    skipd "diagram error recovery needs Graphviz, WaveDrom, and ABC libraries"
+  fi
+
+  if python3 - "$HERE" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1] + '/lib')
+import assets
+assert assets.locate('vega', 'vega')
+PY
+  then
+    cat > "$WORK/bad-vega.crv" <<'EOF'
+```vega-lite
+{"data":
+```
+EOF
+    "$HERE/crv2pdf.sh" "$WORK/bad-vega.crv" "$WORK/bad-vega.pdf" > "$WORK/bad-vega.out" 2>&1
+    if pdftotext "$WORK/bad-vega.pdf" - | grep -q '"data":'; then ok "invalid Vega-Lite JSON remains visible in PDF"
+    else bad "invalid Vega-Lite JSON remains visible in PDF"; fi
+    cat > "$WORK/unsafe-vega.crv" <<'EOF'
+```vega-lite
+{"data":{"url":"file:///etc/passwd"},"mark":"bar","encoding":{"x":{"field":"x","type":"quantitative"}}}
+```
+EOF
+    "$HERE/crv2pdf.sh" "$WORK/unsafe-vega.crv" "$WORK/unsafe-vega.pdf" > "$WORK/unsafe-vega.out" 2>&1
+    if grep -q 'external Vega data blocked' "$WORK/unsafe-vega.out" &&
+        pdftotext "$WORK/unsafe-vega.pdf" - | grep -q 'file:///etc/passwd'; then
+      ok "Vega-Lite blocks file data and leaves the spec visible"
+    else bad "Vega-Lite blocks file data and leaves the spec visible"; fi
+  else
+    skipd "Vega-Lite JSON fallback needs Vega libraries"
+  fi
 fi
 
 echo "print content: passed $pass, failed $fail, skipped $skip"

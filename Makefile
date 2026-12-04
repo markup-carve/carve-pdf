@@ -42,6 +42,7 @@ check: ## Verify dependencies (fatal only if no renderer backend resolves an eng
 	else echo "  WARN chrome:          missing - no PDF output (HTML/md/txt still work; set \$$CHROME_BIN)"; fi; \
 	command -v inotifywait >/dev/null 2>&1 && echo "  inotifywait:          yes" || echo "  WARN inotifywait:     missing - --watch falls back to polling (slower, still works)"; \
 	python3 "$(HERE)/lib/assets.py" 2>/dev/null || echo "  WARN client libraries: could not be checked (needs python3)"; \
+	echo "  WARN @terrastruct/d2: unsupported in offline file: print pages"; \
 	[ $$ok -eq 1 ] || { echo "check failed: no renderer backend resolves a Carve engine"; exit 1; }
 
 install: check ## Symlink crv2pdf onto PATH (PREFIX overridable)

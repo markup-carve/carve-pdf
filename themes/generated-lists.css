@@ -1,0 +1,20 @@
+/* Loaded only when a generated bibliography, glossary, or index appears. */
+.carve .bibliography > .references {
+  padding-inline-start: var(--carve-space-6);
+}
+.carve .bibliography > .references li {
+  padding-inline-start: var(--carve-space-2);
+  break-inside: avoid;
+}
+.carve .glossary dl { margin: 0; }
+.carve div.glossary > dl.glossary { border-inline-start: 0; padding-inline-start: 0; }
+.carve .glossary dt { font-weight: 600; break-after: avoid; }
+.carve .glossary dd { margin-inline-start: var(--carve-space-4); break-inside: avoid; }
+.carve .index > ul.index {
+  list-style: none;
+  padding-inline-start: 0;
+  columns: var(--carve-print-index-columns, 2);
+  column-gap: var(--carve-space-6);
+  font-size: var(--carve-font-size-small);
+}
+.carve .index > ul.index li { break-inside: avoid; }

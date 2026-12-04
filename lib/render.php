@@ -32,6 +32,11 @@ use MarkupCarve\Carve\Carve;
 use MarkupCarve\Carve\Extension\Bundle;
 use MarkupCarve\Carve\Extension\CodeCallouts;
 use MarkupCarve\Carve\Extension\CodeGroup;
+use MarkupCarve\Carve\Extension\Citations;
+use MarkupCarve\Carve\Extension\Glossary;
+use MarkupCarve\Carve\Extension\IndexTerms;
+use MarkupCarve\Carve\Extension\ImgFence;
+use MarkupCarve\Carve\Extension\Wikilinks;
 use MarkupCarve\Carve\Extension\Details;
 use MarkupCarve\Carve\Extension\ExtensionDefinition;
 use MarkupCarve\Carve\Extension\FencedRender;
@@ -122,6 +127,7 @@ $format = 'html';
 $includeRoot = null;
 $noIncludes = false;
 $depsOut = null;
+$frontmatterJson = null;
 $rest = [];
 for ($i = 0; $i < count($args); $i++) {
     $a = $args[$i];
@@ -137,6 +143,8 @@ for ($i = 0; $i < count($args); $i++) {
         $noIncludes = true;
     } elseif ($a === '--deps') {
         $depsOut = $args[++$i] ?? fail('--deps requires a file');
+    } elseif ($a === '--frontmatter-json') {
+        $frontmatterJson = $args[++$i] ?? fail('--frontmatter-json requires a file');
     } else {
         $rest[] = $a;
     }
@@ -152,6 +160,44 @@ if (!is_readable($input)) {
 $source = file_get_contents($input);
 if ($source === false) {
     fail("cannot read input: {$input}");
+}
+$originalSource = $source;
+
+// Only these two frontmatter keys affect engine extensions. Keep the parser
+// small and independent of optional YAML libraries.
+$front = [];
+if (preg_match('/\A---(?: ?(yaml|json|toml))?[ \t]*\R(.*?)^---[ \t]*$/ms', $originalSource, $fm)) {
+    if (($fm[1] ?? '') === 'json') {
+        $front = json_decode($fm[2], true) ?: [];
+    } else {
+        foreach (explode("\n", $fm[2]) as $line) {
+            if (preg_match('/^(headingNumbers|wikiBase)\s*[:=]\s*(.*?)\s*$/', $line, $kv)) {
+                $front[$kv[1]] = trim((string)preg_replace('/\s+#.*$/', '', $kv[2]), " \t\r\n\"'");
+            } elseif (preg_match('/^\s+minLevel:\s*(\d+)\s*$/', $line, $kv) && ($front['headingNumbers'] ?? null) === '') {
+                $front['headingNumbers'] = ['minLevel' => (int)$kv[1]];
+            }
+        }
+    }
+}
+if ($frontmatterJson !== null) {
+    $front = json_decode((string)file_get_contents($frontmatterJson), true) ?: [];
+}
+$heading = $front['headingNumbers'] ?? null;
+if (is_string($heading) && preg_match('/^\{\s*minLevel\s*[:=]\s*([1-6])\s*\}$/', $heading, $inlineLevel)) {
+    $heading = ['minLevel' => (int)$inlineLevel[1]];
+}
+$headingLevel = null;
+if ($heading === true || $heading === 'true') {
+    $headingLevel = 1;
+} elseif (is_array($heading) && isset($heading['minLevel']) && is_numeric($heading['minLevel']) && (int)$heading['minLevel'] >= 1 && (int)$heading['minLevel'] <= 6) {
+    $headingLevel = (int)$heading['minLevel'];
+} elseif ($heading !== null && $heading !== false && $heading !== 'false') {
+    fwrite(STDERR, "warning: ignoring headingNumbers: expected true or { minLevel: 1..6 }\n");
+}
+$wikiBase = $front['wikiBase'] ?? null;
+if ($wikiBase !== null && (!is_string($wikiBase) || !preg_match('~^https?://[^/\s?#]+[^\s?#]*$~i', $wikiBase))) {
+    fwrite(STDERR, "warning: ignoring wikiBase: expected absolute http(s) URL without query or fragment\n");
+    $wikiBase = null;
 }
 
 // --- frontmatter ------------------------------------------------------------
@@ -213,13 +259,20 @@ $bundle = Bundle::merge(
     Spoiler::bundle(),
     CodeGroup::bundle(),
     ListTable::bundle(),
+    Citations::bundle(), Glossary::bundle(), IndexTerms::bundle(), ImgFence::bundle(),
     $clientSide(MathBlock::bundle()),
     $clientSide(FencedRender::mermaid()),
     $clientSide(FencedRender::chart()),
+    $clientSide(FencedRender::graphviz()),
+    $clientSide(FencedRender::wavedrom()),
+    $clientSide(FencedRender::abc()),
+    $clientSide(FencedRender::vegaLite()),
     CodeCallouts::bundle(),
     SmartQuotes::bundle((string)(getenv('CARVE_SMART_LOCALE') ?: 'en')),
 );
 $extensions = [$bundle, ...Tabs::extensions(true), Navigation::externalLinks('_blank', 'nofollow noopener'), Navigation::tocPlacement()];
+if ($headingLevel !== null) $extensions[] = Navigation::headingNumbers($headingLevel);
+if ($wikiBase !== null) $extensions[] = Wikilinks::bundle(static fn (string $page): string => rtrim($wikiBase, '/') . '/' . rawurlencode($page));
 
 $deps = [];
 $options = withIncludes(['mode' => 'static', 'extensions' => $extensions], $source, $input, $includeRoot, $noIncludes, $deps);
