@@ -1,6 +1,6 @@
 """Carve 0.2 rules built on the shared token scanner.
 
-Vendored from markup-carve/pygments-carve commit 686d11d5767ecd1591a89e37818eed70ef9ed0b2 (MIT) for offline PDF rendering.
+Vendored from pygments-carve 0.2.0 (MIT) for offline PDF rendering.
 """
 
 import re
@@ -259,6 +259,7 @@ TYPED_TOKENS = (Punctuation, Text, Keyword.Type, Text, Text,
 metadata_at = block.index(old._BaseCarveLexer.tokens['block'][9])
 block[metadata_at:metadata_at] = [
     (r'(?<=\n\n)^' + TYPED_BODY, bygroups(*TYPED_TOKENS)),
+    (r'^([ \t]+\n)' + TYPED_BODY, bygroups(Text, *TYPED_TOKENS)),
     (r'^((?:' + old._ATTRS + r'[ \t]*\n)+)' + TYPED_BODY, bygroups(Name.Attribute, *TYPED_TOKENS)),
 ]
 
@@ -280,6 +281,6 @@ class CarveLexer(old._BaseCarveLexer):
 
     name = 'Carve 0.2'
     aliases = ['carve', 'crv']
-    filenames = ['*.crv', '*.carve']
+    filenames = ['*.crv']
     mimetypes = ['text/x-carve']
     tokens = rules

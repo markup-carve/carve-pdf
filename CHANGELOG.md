@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-11-27
+## [0.2.0] - 2026-12-04
 
 Follows the Carve 0.2 engines (carve-js and carve-php 0.2).
 
@@ -38,7 +38,7 @@ Follows the Carve 0.2 engines (carve-js and carve-php 0.2).
 - Render Graphviz, WaveDrom, ABC, and Vega-Lite diagrams offline when their client libraries are installed.
 - Add frontmatter opt-ins for heading numbers and wiki links, plus explicit PlantUML jar and server options.
 
-- Run browser rendering checks against each available backend and require both engines in CI. Update the engine pins to the audited Carve 0.2 commits.
+- Run browser rendering checks against each available backend and require both engines in CI. Pin the engines, CSS, and lexer to their published Carve 0.2.0 releases.
 - Update the guide, examples and fixtures for Carve 0.2 syntax and current print behavior.
 
 - `--css FILE` (repeatable), a `carve-pdf.css` beside the input and `--theme NAME|DIR` add trusted styling to PDF and `--html` output (#63, #64).

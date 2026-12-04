@@ -60,9 +60,8 @@
 
   /* Type. No @font-face and no @import: a stylesheet that reaches out to a font
    * host cannot be used behind a strict CSP, and every consumer here already
-   * has its own type stack. These inherit by default. */
-  --carve-font-body: inherit;
-  --carve-font-heading: inherit;
+   * has its own type stack. --carve-font-body and --carve-font-heading are
+   * left unset so the host's fonts apply; set them to override. */
   --carve-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
     "Liberation Mono", monospace;
   --carve-font-size-small: 0.875em;
@@ -87,13 +86,17 @@
 
   --carve-radius: 3px;
   --carve-border-width: 1px;
-  /* How far an inline spoiler's text is blurred. In `em`, so it scales with
-   * whatever size the spoiler sits in. 0.25em is 4px at a 16px body: measured,
-   * that is where stroke contrast falls to 3% of sharp text and the word keeps
-   * its own outline instead of bleeding into its neighbours. */
   --carve-spoiler-blur: 0.25em;
-  /* The stripe down the side of an admonition, a callout, a blockquote. */
+  /* The stripe down the side of an admonition or a blockquote. */
   --carve-accent-width: 3px;
+
+  /* Code line options (carve#6791). The number and the band resolve through
+   * the palette, so the dark theme needs no second value. A host that knows
+   * the widest line number sets the gutter width per block. */
+  --carve-code-line-number: var(--carve-ink-soft);
+  --carve-code-line-highlight: color-mix(in srgb, var(--carve-warn) 16%, transparent);
+  --carve-code-line-marker: var(--carve-warn);
+  --carve-code-gutter-width: 2ch;
 }
 
 @media (prefers-color-scheme: dark) {

@@ -8,7 +8,7 @@ description: >
 
 inputs:
   engines:
-    description: "`released` (Packagist + npm), `main` (both default branches, built) or `pinned` (the Carve 0.2 commits engine-pins.json names, built)"
+    description: "`released` (Packagist + npm), `main` (both default branches, built) or `pinned` (the Carve 0.2 release tags engine-pins.json names, built)"
     default: released
   browser-gates:
     description: Install what the browser gates need (websocket-client, poppler-utils)
@@ -36,7 +36,7 @@ runs:
       run: |
         mkdir -p _deps/php
         composer require --working-dir=_deps/php \
-          "markup-carve/carve-php:^0.2" --no-interaction --no-progress
+          "markup-carve/carve-php:0.2.0" --no-interaction --no-progress
         echo "CARVE_PHP_AUTOLOAD=$GITHUB_WORKSPACE/_deps/php/vendor/autoload.php" >> "$GITHUB_ENV"
 
     - name: Set up Node
@@ -60,7 +60,7 @@ runs:
         mkdir -p _deps/js
         cd _deps/js
         npm init -y > /dev/null
-        npm install "@markup-carve/carve@^0.2" --no-audit --no-fund
+        npm install "@markup-carve/carve@0.2.0" --no-audit --no-fund
         echo "CARVE_JS=$GITHUB_WORKSPACE/_deps/js/node_modules/@markup-carve/carve/dist/index.js" >> "$GITHUB_ENV"
 
     # The released lane resolves the newest packages on every run; that is its
@@ -95,9 +95,9 @@ runs:
           _deps/js/package-lock.json
         retention-days: 30
 
-    # --- engines from main, or from the pinned 0.2 commits ----------------------
-    # Carve 0.2 is unreleased and its npm package does not build from a git dependency
-    # (markup-carve/carve-js#5085), so `pinned` checks the commits out and builds them here.
+    # --- engines from main, or from the pinned 0.2 release tags ----------------
+    # The pinned lane checks out published tags and builds their source so the
+    # corpus content gate can read the conformance examples from the JS checkout.
     - name: Read the engine pins
       id: pins
       shell: bash
