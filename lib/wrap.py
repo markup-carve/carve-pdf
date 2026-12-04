@@ -223,7 +223,7 @@ def restore_callouts(rendered: str, markers: list, is_diff: bool) -> str:
     return "\n".join(out)
 
 
-def code_line_options(rendered: str, pre_attrs: str, source: str) -> tuple[str, str]:
+def code_line_options(rendered: str, pre_attrs: str, source: str):
     numbers = "line-numbers" in pre_classes(pre_attrs)
     found = re.search(r'\bdata-highlight="([^"]*)"', pre_attrs)
     if not numbers and not found:
