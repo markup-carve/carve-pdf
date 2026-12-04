@@ -208,6 +208,7 @@ li:has(> input[type="checkbox"])[data-task-state="?"]::before { content: "?"; co
 /* carve-css numbers the badge with counter(list-item), which a display:flex <li>
  * never increments; the engine's value attribute is the number itself. */
 ol.callouts > li[value]::before { content: attr(value); }
+.carve .callouts > li::before { box-sizing: border-box; }
 
 /* ---- definition lists ---- */
 dl { margin: 0 0 12px; }

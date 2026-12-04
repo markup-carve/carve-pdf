@@ -130,11 +130,11 @@ d = json.load(open(sys.argv[1], encoding='utf-8'))
 out = []
 def v(ok, name): out.append(("ok" if ok else "FAIL") + "\t" + name)
 
-v(len(d["fences"]) == 19, f"19 fences in the DOM (saw {len(d['fences'])})")
+v(len(d["fences"]) == 24, f"24 fences in the DOM (saw {len(d['fences'])})")
 for r in d["diffRows"]:
     v(r["background"] not in ("rgba(0, 0, 0, 0)", "transparent"), f"diff {r['kind']} row is tinted ({r['background']})")
     v(abs(r["width"] - r["preWidth"]) <= 2, f"diff {r['kind']} row spans the block ({r['width']:.0f} of {r['preWidth']:.0f}px)")
-v(len(d["diffRows"]) == 10, f"10 tinted diff rows (saw {len(d['diffRows'])})")
+v(len(d["diffRows"]) == 13, f"13 tinted diff rows (saw {len(d['diffRows'])})")
 for p in d["fences"]:
     if p["lang"] is None:
         v(p["content"] in ("none", "normal"), f"unlabeled fence draws no label (content {p['content']})")

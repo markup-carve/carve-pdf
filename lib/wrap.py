@@ -223,6 +223,57 @@ def restore_callouts(rendered: str, markers: list, is_diff: bool) -> str:
     return "\n".join(out)
 
 
+def code_line_options(rendered: str, pre_attrs: str, source: str):
+    numbers = "line-numbers" in pre_classes(pre_attrs)
+    found = re.search(r'\bdata-highlight="([^"]*)"', pre_attrs)
+    if not numbers and not found:
+        return rendered, pre_attrs
+    count = len(source.splitlines())
+    start_match = re.search(r'\bdata-line-start="([^"]*)"', pre_attrs)
+    start_text = html.unescape(start_match.group(1)) if start_match else ""
+    def positive(text):
+        if not re.fullmatch(r"[1-9][0-9]*", text):
+            return None
+        try:
+            return int(text)
+        except ValueError:
+            return None
+
+    start = positive(start_text) or 1
+    selected = set()
+    if found:
+        for part in html.unescape(found.group(1)).split(","):
+            if re.fullmatch(r"[1-9][0-9]*", part):
+                number = positive(part)
+                if number is not None and number <= count:
+                    selected.add(number)
+            elif (range_match := re.fullmatch(r"([1-9][0-9]*)-([1-9][0-9]*)", part)):
+                first, last = (positive(value) for value in range_match.groups())
+                if first is not None and last is not None and first <= last and first <= count:
+                    selected.update(range(first, min(last, count) + 1))
+    line = 0
+
+    def decorate(match):
+        nonlocal line
+        line += 1
+        tag = match.group(0)
+        if line in selected:
+            tag = tag.replace('class="line', 'class="line code-highlight', 1)
+        if numbers:
+            tag = tag[:-1] + f' data-line-number="{start + line - 1}">'
+        return tag
+
+    rendered = re.sub(r'<span class="line(?: [^"]*)?" style="--indent:[^"]*">', decorate, rendered)
+    if numbers:
+        gutter = len(str(start + max(count - 1, 0))) + 1
+        style = re.search(r'\bstyle="([^"]*)"', pre_attrs)
+        if style:
+            pre_attrs = pre_attrs[:style.end(1)] + f';--line-gutter:{gutter}ch' + pre_attrs[style.end(1):]
+        else:
+            pre_attrs += f' style="--line-gutter:{gutter}ch"'
+    return rendered, pre_attrs
+
+
 def highlight_code(fragment_html: str) -> str:
     """Highlight named fences statically so HTML and PDF need no client JS.
 
@@ -302,6 +353,7 @@ def highlight_code(fragment_html: str) -> str:
             rendered = re.sub(r'</span>\n(?=<span class="line)', '\n</span>', rendered)
         else:
             rendered = wrap_lines(rendered, source)
+        rendered, pre_attrs = code_line_options(rendered, pre_attrs, source)
         if len(source.splitlines()) > 15:
             pre_attrs = with_class(pre_attrs, "carve-long")
         return f"<pre{pre_attrs}><code{code_attrs}>{rendered}</code></pre>"
@@ -419,9 +471,20 @@ def mark_paren_lists(fragment_html: str) -> str:
 fragment = mark_paren_lists(fragment)
 
 
-# A captioned listing carries its attributes on the <figure>, so `{.diff}` lands there.
-DIFF_FIGURE = re.compile(r'(<figure\b[^>]*\bclass="(?:[^"]*\s)?diff(?:\s[^"]*)?"[^>]*>\s*)<pre\b([^>]*)>')
-fragment = DIFF_FIGURE.sub(lambda m: f'{m.group(1)}<pre{with_class(m.group(2), "diff")}>', fragment)
+# A captioned listing carries its attributes on the figure; its line options still
+# describe the code, so copy only those options to the pre used by the highlighter.
+CODE_FIGURE = re.compile(r'(<figure\b(?P<figure>[^>]*)>\s*)<pre\b(?P<pre>[^>]*)>')
+def figure_code_options(match):
+    figure_attrs, pre_attrs = match.group("figure"), match.group("pre")
+    for name in ("diff", "line-numbers"):
+        if name in pre_classes(figure_attrs):
+            pre_attrs = with_class(pre_attrs, name)
+    for name in ("data-line-start", "data-highlight"):
+        found = re.search(r'\b' + name + r'="([^"]*)"', figure_attrs)
+        if found and not re.search(r'\b' + name + r'=', pre_attrs):
+            pre_attrs += f' {name}="{found.group(1)}"'
+    return f'{match.group(1)}<pre{pre_attrs}>'
+fragment = CODE_FIGURE.sub(figure_code_options, fragment)
 fragment = label_fences(highlight_code(fragment))
 fragment = re.sub(r'<figure\b[^>]*>.*?</figure>',
                   lambda m: re.sub(r'^<figure\b[^>]*', lambda tag: with_class(tag.group(), "carve-long-listing"), m.group())
@@ -784,6 +847,9 @@ if re.search(r'<(?:ol class="references"|dl class="glossary"|ul class="index")',
     style_parts.append(css_file(Path(__file__).resolve().parent.parent / "themes" / "generated-lists.css"))
 if re.search(r'class="(?:abc|vega-lite|graphviz|wavedrom)"', fragment):
     style_parts.append(css_file(Path(__file__).resolve().parent.parent / "themes" / "diagram-layout.css"))
+if (any("line-numbers" in pre_classes(m.group(1)) for m in re.finditer(r'<pre\b([^>]*)>', fragment))
+        or '<span class="line code-highlight' in fragment):
+    style_parts.append(css_file(Path(__file__).resolve().parent.parent / "themes" / "code-line-options.css"))
 if CUSTOM_CSS:
     style_parts.extend(css_file(p) for p in CUSTOM_CSS)
 if css:

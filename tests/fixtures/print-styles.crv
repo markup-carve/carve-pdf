@@ -129,9 +129,11 @@ sequenceDiagram
 
 ```python
 value = 1  <1>
+value = 12  <12>
 ```
 
 <1> Sets the value.
+<12> Sets the larger value.
 
 ```math
 \sum_{k=1}^{n} k
@@ -167,4 +169,10 @@ Lead in to the chart.
 
 ```chart
 {"type":"bar","data":{"labels":["A"],"datasets":[{"data":[1]}]}}
+```
+
+{.line-numbers data-line-start=42 data-highlight=2}
+```js "src/Lines.js"
+const first = 'a long line that wraps on a narrow printed page while its gutter number remains on the first row';
+const second = 2;
 ```
