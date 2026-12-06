@@ -46,7 +46,3 @@ Code listings longer than 15 lines may split across pages. Short listings stay t
 - [Guide](docs/guide.md)
 - [Documentation index](docs/README.md)
 - [Contributing and development](docs/development.md)
-
-## License
-
-[MIT](LICENSE).
