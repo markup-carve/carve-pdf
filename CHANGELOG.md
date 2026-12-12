@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-12
+
+Built on carve 0.2.1.
+
+### Fixes
+
+- Render the six new long-arrow forms and keep `<=>` as text, following the Carve 0.2.1 engines.
+- Keep PHP frontmatter metadata and JS and PHP extension output working with the 0.2.1 APIs.
+
+**Full Changelog**: https://github.com/markup-carve/carve-pdf/compare/0.2.0...0.2.1
+
 ## [0.2.0] - 2026-12-04
 
 Follows the Carve 0.2 engines (carve-js and carve-php 0.2).

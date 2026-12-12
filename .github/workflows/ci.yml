@@ -43,6 +43,9 @@ jobs:
       - name: Check delimited fence highlighting
         run: python3 tests/delimited.py
 
+      - name: Check Carve 0.2.1 arrow highlighting
+        run: python3 tests/arrows.py
+
   corpus-content:
     # carve-pdf configures its own extension set over the engines. A wrong
     # registration there dropped container labels in seven corpus cases with
