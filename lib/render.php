@@ -29,6 +29,7 @@ declare(strict_types=1);
  */
 
 use MarkupCarve\Carve\Carve;
+use MarkupCarve\Carve\Ast\Node\Frontmatter;
 use MarkupCarve\Carve\Extension\Bundle;
 use MarkupCarve\Carve\Extension\CodeCallouts;
 use MarkupCarve\Carve\Extension\CodeGroup;
@@ -46,8 +47,12 @@ use MarkupCarve\Carve\Extension\Navigation;
 use MarkupCarve\Carve\Extension\SmartQuotes;
 use MarkupCarve\Carve\Extension\Spoiler;
 use MarkupCarve\Carve\Extension\Tabs;
+use MarkupCarve\Carve\Extension\TabsMode;
 use MarkupCarve\Carve\Include\FileResolver;
 use MarkupCarve\Carve\Node;
+use MarkupCarve\Carve\Options;
+use MarkupCarve\Carve\Option\Includes;
+use MarkupCarve\Carve\Option\RenderMode;
 
 function fail(string $msg): never
 {
@@ -206,8 +211,8 @@ if ($wikiBase !== null && (!is_string($wikiBase) || !preg_match('~^https?://[^/\
 if ($metaOnly) {
     $block = null;
     foreach (Carve::parse($source)->children ?? [] as $child) {
-        if ($child->type === 'frontmatter') {
-            $block = ['format' => $child->f['format'] ?? null, 'content' => $child->f['value'] ?? ''];
+        if ($child instanceof Frontmatter) {
+            $block = ['format' => $child->format, 'content' => $child->value];
         }
         break;
     }
@@ -217,17 +222,14 @@ if ($metaOnly) {
 
 // --- includes (C2-N) ----------------------------------------------------------
 /**
- * The options with an include resolver, or without one when includes are off.
+ * The include resolver, or null when includes are off.
  *
- * @param array<string, mixed> $options
  * @param array<string> $deps
- *
- * @return array<string, mixed>
  */
-function withIncludes(array $options, string $source, string $input, ?string $root, bool $off, array &$deps): array
+function withIncludes(string $source, string $input, ?string $root, bool $off, Options $parseOptions, array &$deps): ?Includes
 {
     if ($off || ($root === null && !str_contains($source, '{{'))) {
-        return $options;
+        return null;
     }
     $inputReal = (string)realpath($input);
     $base = $root ?? dirname($inputReal);
@@ -238,14 +240,14 @@ function withIncludes(array $options, string $source, string $input, ?string $ro
     }
     $rootReal = (string)realpath($base);
     $file = str_starts_with($inputReal, rtrim($rootReal, '/') . '/') ? substr($inputReal, strlen(rtrim($rootReal, '/')) + 1) : basename($inputReal);
-    $options['includes'] = ['resolver' => $resolver, 'file' => $file];
-    foreach (Carve::includeDependencies($source, ['includes' => $options['includes'], 'extensions' => $options['extensions'] ?? []]) as $dependency) {
-        if ($dependency['read'] && is_string($dependency['file']) && !str_starts_with($dependency['file'], '/') && !in_array($dependency['file'], $deps, true)) {
-            $deps[] = $dependency['file'];
+    $includes = new Includes($resolver, file: $file);
+    foreach (Carve::includeDependencies($source, new Options(extensions: $parseOptions->extensions, includes: $includes)) as $dependency) {
+        if ($dependency->read && $dependency->file !== null && !str_starts_with($dependency->file, '/') && !in_array($dependency->file, $deps, true)) {
+            $deps[] = $dependency->file;
         }
     }
 
-    return $options;
+    return $includes;
 }
 
 // Math, diagrams and charts are drawn in Chrome before printing (wrap.py), so static mode writes the
@@ -270,12 +272,14 @@ $bundle = Bundle::merge(
     CodeCallouts::bundle(),
     SmartQuotes::bundle((string)(getenv('CARVE_SMART_LOCALE') ?: 'en')),
 );
-$extensions = [$bundle, ...Tabs::extensions(true), Navigation::externalLinks('_blank', 'nofollow noopener'), Navigation::tocPlacement()];
+$extensions = [$bundle, Tabs::bundle(TabsMode::Css), Navigation::externalLinks('_blank', 'nofollow noopener'), Navigation::tocPlacement()];
 if ($headingLevel !== null) $extensions[] = Navigation::headingNumbers($headingLevel);
 if ($wikiBase !== null) $extensions[] = Wikilinks::bundle(static fn (string $page): string => rtrim($wikiBase, '/') . '/' . rawurlencode($page));
 
 $deps = [];
-$options = withIncludes(['mode' => 'static', 'extensions' => $extensions], $source, $input, $includeRoot, $noIncludes, $deps);
+$parseOptions = new Options(extensions: $extensions);
+$includes = withIncludes($source, $input, $includeRoot, $noIncludes, $parseOptions, $deps);
+$options = new Options(mode: RenderMode::Static, extensions: $extensions, includes: $includes);
 if ($depsOut !== null && file_put_contents($depsOut, implode('', array_map(static fn ($d) => $d . "\n", $deps))) === false) {
     fail("could not write {$depsOut}");
 }
@@ -283,13 +287,13 @@ if ($depsOut !== null && file_put_contents($depsOut, implode('', array_map(stati
 // --- md / txt -----------------------------------------------------------------
 if ($format === 'md' || $format === 'txt') {
     $target = $format === 'md' ? 'markdown' : 'plain';
-    $parseOptions = array_intersect_key($options, ['includes' => true, 'extensions' => true]);
+    $parseOptions = new Options(extensions: $extensions, includes: $includes);
     try {
         $parsed = Carve::parseWithDiagnostics($source, $parseOptions);
         foreach ($parsed->diagnostics as $d) {
-            if (isset($options['includes']) && str_starts_with($d->code, 'include')) {
+            if ($includes !== null && str_starts_with($d->code->value, 'include')) {
                 $file = is_string($d->file ?? null) && !str_starts_with($d->file, '/') ? " in {$d->file}" : '';
-                fwrite(STDERR, "warning: {$d->message} [{$d->code}]{$file}\n");
+                fwrite(STDERR, "warning: {$d->message} [{$d->code->value}]{$file}\n");
             }
         }
         echo Carve::writeTo($target, $parsed->tree);
@@ -302,10 +306,12 @@ if ($format === 'md' || $format === 'txt') {
 // --- html ---------------------------------------------------------------------
 $result = Carve::renderWithDocumentTransforms($source, $bundle->transforms(), $options);
 foreach ($result->diagnostics as $d) {
-    if (isset($options['includes']) && str_starts_with($d->code, 'include')) {
+    if ($includes !== null && str_starts_with($d->code->value, 'include')) {
         $file = is_string($d->file ?? null) && !str_starts_with($d->file, '/') ? " in {$d->file}" : '';
-        fwrite(STDERR, "warning: {$d->message} [{$d->code}]{$file}\n");
+        fwrite(STDERR, "warning: {$d->message} [{$d->code->value}]{$file}\n");
     }
 }
 
-echo $result->html;
+// Renderers may indent extension divs differently. Keep the emitted HTML stable
+// across the two engines without changing its element structure.
+echo preg_replace('/^[ \t]+(?=<div\b)/m', '', $result->html);

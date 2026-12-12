@@ -3024,16 +3024,16 @@ class _BaseCarveLexer(RegexLexer, metaclass=_ScanMeta):
             (r'(?<![\w&])\#(?=[\w-]*[A-Za-z])[\w][\w-]*', Name.Variable.Instance),
 
             # Smart typography: the spec grammar's `arrow`, `comparison` and
-            # `typographic_symbol` plus the dash and ellipsis runs. Fourteen
-            # alternatives: `->`, `<-`, `<->` (carve#4815), `(c)` and `(r)`
-            # (carve#4808) are text.
+            # `typographic_symbol` plus the dash and ellipsis runs. The 0.2.1
+            # long arrows are tokens, while `<=>` is ordinary text.
+            # `->`, `<-`, `<->` (carve#4815), `(c)` and `(r)` (carve#4808)
+            # remain text.
             #
             # Longest first, or a shorter alternative that prefixes a longer one
-            # wins: `<-->` before `<--`, `<==` before `<=`. `<==>` is deliberately
-            # NOT one of them - it is `<==` and then a literal `>`, rendering
-            # `⇐>`, and matching it whole was an over-colour. An arrow needs its
+            # wins: `<--->` before `<-->`, `<===>` before `<==>`. An arrow needs its
             # exact hyphen run: `a--->b` is an em dash and `>` (carve#4851).
-            (r'<-->|<--(?!-)|(?<!-)-->|<=>|<==|==>|!=|<=|>=', Operator),
+            (r'<=>', Text),
+            (r'<--->|<---(?!-)|(?<!-)--->|<-->|<--(?!-)|(?<!-)-->|<===>|<===(?![=>])|(?<![=])===>(?![=>])|<==>|<==|==>|!=|<=|>=', Operator),
             (r'(?<!-)---(?!-)|(?<!-)--(?!-)', Punctuation),
             (r'\.\.\.', Punctuation),
             # `(tm) +-` render fixed characters, the same kind of thing the
