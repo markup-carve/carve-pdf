@@ -3032,8 +3032,8 @@ class _BaseCarveLexer(RegexLexer, metaclass=_ScanMeta):
             # Longest first, or a shorter alternative that prefixes a longer one
             # wins: `<--->` before `<-->`, `<===>` before `<==>`. An arrow needs its
             # exact hyphen run: `a--->b` is an em dash and `>` (carve#4851).
-            (r'<=>', Text),
-            (r'<--->|<---(?!-)|(?<!-)--->|<-->|<--(?!-)|(?<!-)-->|<===>|<===(?![=>])|(?<![=])===>(?![=>])|<==>|<==|==>|!=|<=|>=', Operator),
+            (r'<=>|<={4,}|={4,}', Text),
+            (r'<--->|<---(?!-)|(?<!-)--->|<-->|<--(?!-)|(?<!-)-->|<===>|<===(?!=)|(?<![=])===>(?!=)|<==>|<==(?![=>])|(?<![=])==>|!=|<=|>=', Operator),
             (r'(?<!-)---(?!-)|(?<!-)--(?!-)', Punctuation),
             (r'\.\.\.', Punctuation),
             # `(tm) +-` render fixed characters, the same kind of thing the

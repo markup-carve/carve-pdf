@@ -15,4 +15,8 @@ assert tokens[0][1] == "<=>" and tokens[0][0] not in Operator, tokens
 assert [value for kind, value in tokens if kind in Operator] == [
     "<--->", "<---", "--->", "<===>", "<===", "===>"
 ], tokens
+overlong = [(kind, value) for kind, value in lex("<====>\n", CarveLexer()) if value.strip()]
+assert not any(kind in Operator for kind, _ in overlong), overlong
+adjacent = [(kind, value) for kind, value in lex("===>>\n", CarveLexer()) if value.strip()]
+assert [value for kind, value in adjacent if kind in Operator] == ["===>"], adjacent
 print("Carve 0.2.1 arrows are highlighted correctly")
