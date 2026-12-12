@@ -3,14 +3,14 @@
 `tokens.css`, `core.css`, `extensions.css` and `recipes.css` are copied
 byte-for-byte from `@markup-carve/carve-css`.
 
-Vendored from markup-carve/carve-css version 0.2.0, release tag 0.2.0,
-synced 2026-12-04. The pin is a published release tag. The org dependency map
+Vendored from markup-carve/carve-css version 0.2.1, release tag 0.2.1,
+synced 2026-12-12. The pin is a published release tag. The org dependency map
 reads this line, so keep its shape when re-syncing.
 
 There is no local delta. Verify against the published npm package:
 
 ```bash
-npm pack @markup-carve/carve-css@0.2.0
+npm pack @markup-carve/carve-css@0.2.1
 # Compare package/src/{tokens,core,extensions,recipes}.css with these files.
 ```
 
