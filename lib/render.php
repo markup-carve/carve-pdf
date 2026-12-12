@@ -99,11 +99,12 @@ if ($autoload === null) {
 require $autoload;
 
 // Carve 0.2 only: its one entry point is the static class Carve.
-if (!class_exists(Carve::class) || !method_exists(Carve::class, 'render')) {
+if (!class_exists(Carve::class) || !method_exists(Carve::class, 'render') || !class_exists(Options::class)
+    || !class_exists(TabsMode::class) || !method_exists(Tabs::class, 'bundle')) {
     if ($probeOnly) {
         exit(1);
     }
-    fail("autoloader {$autoload} does not provide the Carve 0.2 entry point MarkupCarve\\Carve\\Carve");
+    fail("autoloader {$autoload} needs carve-php 0.2.1 or later");
 }
 if ($probeOnly) {
     exit(0);
