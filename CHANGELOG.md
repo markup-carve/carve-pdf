@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Improvements
+
+- `SOURCE_DATE_EPOCH` sets the PDF's creation and modification dates, so two builds of the same document with the same Chrome are identical.
+
 ## [0.2.1] - 2026-12-12
 
 Built on carve 0.2.1.

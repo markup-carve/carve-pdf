@@ -66,6 +66,12 @@ else
     author="$(pdfinfo "$WORK/content.pdf" 2>/dev/null | sed -n 's/^Author: *//p')"
     if [ "$author" = "Ada Lövelace" ]; then ok "frontmatter author is the PDF author"
     else bad "frontmatter author is the PDF author (got '$author')"; fi
+    for run in 1 2; do SOURCE_DATE_EPOCH=86400 "$HERE/crv2pdf.sh" "$WORK/content.crv" "$WORK/epoch$run.pdf" >/dev/null 2>&1; sleep 1; done
+    if cmp -s "$WORK/epoch1.pdf" "$WORK/epoch2.pdf"; then ok "SOURCE_DATE_EPOCH makes two runs identical"
+    else bad "SOURCE_DATE_EPOCH makes two runs identical"; fi
+    dates="$(TZ=UTC pdfinfo "$WORK/epoch1.pdf" 2>/dev/null | grep -cE '^(CreationDate|ModDate): .* Jan  2 00:00:00 1970')"
+    if [ "$dates" = 2 ]; then ok "SOURCE_DATE_EPOCH sets both PDF dates"
+    else bad "SOURCE_DATE_EPOCH sets both PDF dates (matched $dates)"; fi
     title="$(pdfinfo "$WORK/content.pdf" 2>/dev/null | sed -n 's/^Title: *//p')"
     if [ "$title" = "Content" ]; then ok "the PDF title survives the metadata update"
     else bad "the PDF title survives the metadata update (got '$title')"; fi

@@ -22,6 +22,9 @@ itself, bounded by $CARVE_PDF_REMOTE_TIMEOUT seconds and
 $CARVE_PDF_REMOTE_MAX_BYTES bytes per resource, with a shared
 $CARVE_PDF_REMOTE_BUDGET time limit.
 
+$SOURCE_DATE_EPOCH, a Unix timestamp, replaces the PDF's creation and
+modification dates, so two runs over the same input are identical.
+
 The PDF carries a heading outline (bookmarks). --author sets the PDF's Author
 entry, which Chrome has no way to take from the page.
 """
@@ -104,6 +107,22 @@ REMOTE_BUDGET = float(os.environ.get("CARVE_PDF_REMOTE_BUDGET") or 30)
 REMOTE_DEADLINE = None
 READY_TIMEOUT = float(os.environ.get("CARVE_PDF_READY_TIMEOUT") or 20)
 REMOTE_MAX_BYTES = int(os.environ.get("CARVE_PDF_REMOTE_MAX_BYTES") or 10 * 1024 * 1024)
+
+
+def source_date():
+    """$SOURCE_DATE_EPOCH as a PDF date in the form Chrome writes, or None."""
+    value = os.environ.get("SOURCE_DATE_EPOCH", "")
+    if not value:
+        return None
+    try:
+        if not re.fullmatch(r"[0-9]{1,11}", value):
+            raise ValueError
+        return time.strftime("D:%Y%m%d%H%M%S+00'00'", time.gmtime(int(value))).encode("ascii")
+    except (ValueError, OverflowError, OSError):
+        sys.exit(f"print_cdp.py: SOURCE_DATE_EPOCH must be a whole number of seconds: {value!r}")
+
+
+SOURCE_DATE = source_date()
 
 
 def build_footer(tpl: str) -> str:
@@ -412,6 +431,19 @@ def pdf_string(text: str) -> bytes:
     return b"<FEFF" + text.encode("utf-16-be").hex().upper().encode("ascii") + b">"
 
 
+def with_date(pdf: bytes, date: bytes) -> bytes:
+    """Set the Info dates in place. The length must match, or the xref offsets move."""
+    info = re.search(rb"/Info\s+(\d+\s+\d+)\s+R", pdf[-2048:])
+    found = info and re.search(rb"(?:^|[\r\n])" + info.group(1) + rb"\s+obj\s*<<.*?>>\s*endobj", pdf, re.S)
+    if found:
+        entry = re.compile(rb"(/(?:CreationDate|ModDate)\s*\()(D:\d{14}\+00'00')(?=\))")
+        body, count = entry.subn(lambda m: m.group(1) + date, found.group(0))
+        if count == 2 and len(body) == len(found.group(0)):
+            return pdf[:found.start()] + body + pdf[found.end():]
+    _note("SOURCE_DATE_EPOCH not applied: unexpected PDF date format")
+    return pdf
+
+
 def with_author(pdf: bytes, author: str) -> bytes:
     """Append an incremental update that adds /Author to the Info dictionary.
 
@@ -598,6 +630,8 @@ try:
         "generateDocumentOutline": True,
     })
     pdf_bytes = base64.b64decode(result["data"])
+    if SOURCE_DATE:
+        pdf_bytes = with_date(pdf_bytes, SOURCE_DATE)
     if AUTHOR:
         pdf_bytes = with_author(pdf_bytes, AUTHOR)
 
