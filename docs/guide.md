@@ -311,6 +311,7 @@ found are in [docs/rendering.md](../docs/rendering.md).
 | `CARVE_PDF_REMOTE_BUDGET` | `30` | Total seconds for all remote fetches with `--allow-remote` |
 | `CARVE_PDF_READY_TIMEOUT` | `20` | Seconds to wait for math and diagrams before printing with a warning |
 | `CARVE_PDF_REMOTE_MAX_BYTES` | `10485760` | Size limit per remote image with `--allow-remote` |
+| `SOURCE_DATE_EPOCH` | unset | Unix timestamp for the PDF's creation and modification dates. Makes two builds with the same Chrome and engine identical |
 
 The byline uses the primary subtag of `lang` for its author label and plain ISO date format. Supported languages are English, German, French, Spanish, Dutch, and Italian. Other languages use English labels. Dates in other formats stay as written.
 
