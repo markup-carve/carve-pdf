@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render an HTML file to PDF via Chrome DevTools Page.printToPDF.
+"""Render an HTML file to PDF or static HTML via Chrome DevTools.
 
 CDP gives printBackground and request containment. Direct callers use its
 footer template. A wrapper that added CSS page margin boxes passes
@@ -8,6 +8,7 @@ keeps the DevTools template as a fallback.
 
 Usage: print_cdp.py <input.html> <output.pdf> [footer-template]
                     [--header TEXT] [--css-margins] [--allow-dir DIR]... [--allow-file FILE]... [--allow-remote] [--author NAME]
+       print_cdp.py --snapshot[=images] <input.html> <output.html> [--allow-dir DIR]... [--allow-file FILE]... [--allow-remote]
 
 The footer template is plain text with two placeholders, {page} and {pages}
 (e.g. "Page {page} of {pages}" or "Seite {page} von {pages}"). Precedence:
@@ -54,7 +55,7 @@ try:
 except ImportError:
     sys.exit("print_cdp.py: needs the websocket-client package: pip install websocket-client")
 
-USAGE = "usage: print_cdp.py <input.html> <output.pdf> [footer-template] [--header TEXT] [--css-margins] [--allow-dir DIR]... [--allow-file FILE]... [--allow-remote] [--author NAME]"
+USAGE = "usage: print_cdp.py [--snapshot|--snapshot-images|--snapshot=images] <input.html> <output.pdf|output.html> [footer-template] [--header TEXT] [--css-margins] [--allow-dir DIR]... [--allow-file FILE]... [--allow-remote] [--author NAME]"
 positional = []
 ALLOW_DIRS = []
 ALLOW_FILES = []
@@ -62,11 +63,18 @@ ALLOW_REMOTE = False
 AUTHOR = ""
 HEADER_TEXT = ""
 CSS_MARGINS = False
+SNAPSHOT = False
+SNAPSHOT_IMAGES = False
 _argv = sys.argv[1:]
 while _argv:
     _arg = _argv.pop(0)
     if _arg == "--allow-remote":
         ALLOW_REMOTE = True
+    elif _arg == "--snapshot":
+        SNAPSHOT = True
+    elif _arg in ("--snapshot-images", "--snapshot=images"):
+        SNAPSHOT = True
+        SNAPSHOT_IMAGES = True
     elif _arg == "--css-margins":
         CSS_MARGINS = True
     elif _arg == "--author":
@@ -92,6 +100,8 @@ if len(positional) < 2:
 
 HTML = Path(positional[0]).resolve()
 PDF = Path(positional[1]).resolve()
+if SNAPSHOT and (PDF.suffix.lower() != ".html" or len(positional) != 2):
+    sys.exit(USAGE)
 if not HTML.is_file():
     sys.exit(f"print_cdp.py: input not found: {HTML}")
 
@@ -122,7 +132,7 @@ def source_date():
         sys.exit(f"print_cdp.py: SOURCE_DATE_EPOCH must be a whole number of seconds: {value!r}")
 
 
-SOURCE_DATE = source_date()
+SOURCE_DATE = None if SNAPSHOT else source_date()
 
 
 def build_footer(tpl: str) -> str:
@@ -139,9 +149,9 @@ def build_footer(tpl: str) -> str:
     )
 
 
-FOOTER = build_footer(footer_tpl)
+FOOTER = "" if SNAPSHOT else build_footer(footer_tpl)
 DISPLAY_FOOTER = FOOTER != ""
-HEADER = build_footer(HEADER_TEXT) if HEADER_TEXT else "<span></span>"
+HEADER = build_footer(HEADER_TEXT) if HEADER_TEXT and not SNAPSHOT else "<span></span>"
 
 
 def find_chrome() -> str:
@@ -491,7 +501,7 @@ def chrome_flags() -> list:
 port = free_port()
 profile = tempfile.mkdtemp(prefix="carve-pdf-cdp-")
 BROWSER = find_chrome()
-USE_CSS_MARGINS = CSS_MARGINS and supports_margin_boxes(BROWSER)
+USE_CSS_MARGINS = CSS_MARGINS and not SNAPSHOT and supports_margin_boxes(BROWSER)
 chrome = subprocess.Popen(
     [
         BROWSER, *chrome_flags(),
@@ -589,6 +599,11 @@ try:
     cmd("Page.enable")
     cmd("Runtime.enable")
     cmd("Log.enable")
+    if SNAPSHOT:
+        cmd("Emulation.setDeviceMetricsOverride", {
+            "width": 794, "height": 1123, "deviceScaleFactor": 2, "mobile": False,
+        })
+        cmd("Emulation.setEmulatedMedia", {"media": "print"})
     cmd("Page.navigate", {"url": HTML.as_uri()})
 
     # Wait for the load event rather than a fixed sleep, so all resources settle.
@@ -621,25 +636,171 @@ try:
     finally:
         ws.settimeout(30)
 
-    result = cmd("Page.printToPDF", {
-        "printBackground": True,
-        "preferCSSPageSize": True,
-        "displayHeaderFooter": (DISPLAY_FOOTER or bool(HEADER_TEXT)) and not USE_CSS_MARGINS,
-        "headerTemplate": HEADER,
-        "footerTemplate": FOOTER if DISPLAY_FOOTER else "<span></span>",
-        "generateDocumentOutline": True,
-    })
-    pdf_bytes = base64.b64decode(result["data"])
-    if SOURCE_DATE:
-        pdf_bytes = with_date(pdf_bytes, SOURCE_DATE)
-    if AUTHOR:
-        pdf_bytes = with_author(pdf_bytes, AUTHOR)
+    if SNAPSHOT:
+        if SNAPSHOT_IMAGES:
+            fonts = cmd("Runtime.evaluate", {
+                "expression": f"Promise.race([document.fonts.ready.then(() => true), new Promise(r => setTimeout(() => r(false), {int(READY_TIMEOUT * 1000)}))])",
+                "awaitPromise": True, "returnByValue": True,
+            })
+            if fonts.get("result", {}).get("value") is not True:
+                raise RuntimeError("CDP snapshot fonts did not finish loading")
+            targets = cmd("Runtime.evaluate", {
+                "expression": """(() => {
+                    const selectors = 'pre.mermaid, div.graphviz, div.wavedrom, div.abc, div.vega-lite, .katex-display, .katex, .plantuml svg, svg.plantuml, img[src^="data:image/svg+xml,"]';
+                    const kinds = {mermaid:'Mermaid diagram', graphviz:'Graphviz diagram',
+                        wavedrom:'WaveDrom diagram', abc:'ABC music', 'vega-lite':'Vega-Lite chart',
+                        plantuml:'PlantUML diagram'};
+                    const result = [];
+                    document.querySelectorAll('.katex').forEach(el => {
+                        if (!el.closest('.katex-display')) el.style.whiteSpace = 'nowrap';
+                    });
+                    document.querySelectorAll('.katex-display').forEach(el => {
+                        const content = el.querySelector('.katex');
+                        if (content && content.scrollWidth > el.clientWidth)
+                            el.style.textAlign = 'left';
+                    });
+                    for (const el of document.querySelectorAll(selectors)) {
+                        if (el.closest('[data-carve-shot]')) continue;
+                        const math = el.classList.contains('katex') || el.classList.contains('katex-display');
+                        if (el.classList.contains('katex') && el.closest('.katex-display')) continue;
+                        if (!math && el.classList.contains('mermaid') && !el.querySelector('svg')) continue;
+                        if (!math && el.classList.contains('vega-lite') &&
+                            !el.matches('.vega-embed') && !el.querySelector('.vega-embed')) continue;
+                        let kind = Object.keys(kinds).find(name => el.classList.contains(name));
+                        if (!math && !kind) kind = 'plantuml';
+                        const box = el.getBoundingClientRect();
+                        const contentEl = el.classList.contains('katex-display') ? el.querySelector('.katex') : null;
+                        const content = contentEl?.getBoundingClientRect();
+                        const contentRight = content ? Math.max(content.right, content.left + contentEl.scrollWidth) : 0;
+                        const rect = content ? {
+                            left: Math.min(box.left, content.left), top: Math.min(box.top, content.top),
+                            right: Math.max(box.right, contentRight), bottom: Math.max(box.bottom, content.bottom),
+                            width: Math.max(box.right, contentRight) - Math.min(box.left, content.left),
+                            height: Math.max(box.bottom, content.bottom) - Math.min(box.top, content.top),
+                        } : box;
+                        if (!rect.width || !rect.height) continue;
+                        const style = getComputedStyle(el);
+                        const caption = el.closest('figure')?.querySelector('figcaption')?.textContent?.trim();
+                        const title = el.querySelector('title')?.textContent?.trim();
+                        const alt = math
+                            ? (el.querySelector('annotation[encoding="application/x-tex"]')?.textContent || el.textContent?.trim() || 'Math formula')
+                            : (el.getAttribute('aria-label') || el.getAttribute('alt') || el.getAttribute('title') || caption || title || kinds[kind]);
+                        let baseline = null;
+                        if (math && !el.classList.contains('katex-display')) {
+                            const probe = document.createElement('span');
+                            probe.style.cssText = 'display:inline-block;width:0;height:0;padding:0;margin:0;border:0';
+                            el.before(probe);
+                            baseline = probe.getBoundingClientRect().bottom;
+                            probe.remove();
+                        }
+                        const id = String(result.length);
+                        el.dataset.carveShot = id;
+                        const x = Math.floor(rect.left + scrollX), y = Math.floor(rect.top + scrollY);
+                        result.push({id, x, y, width:Math.ceil(rect.right + scrollX) - x,
+                            height:Math.ceil(rect.bottom + scrollY) - y,
+                            cssWidth:rect.width, cssHeight:rect.height, className:el.getAttribute('class') || '',
+                            alt, display:style.display, margin:style.margin,
+                            verticalAlign:baseline === null ? null : -(rect.bottom - baseline)});
+                    }
+                    return result;
+                })()""",
+                "returnByValue": True,
+            })
+            if "exceptionDetails" in targets:
+                raise RuntimeError(f"CDP image target discovery failed: {targets['exceptionDetails']}")
+            shots = []
+            for target in targets.get("result", {}).get("value", []):
+                shot = cmd("Page.captureScreenshot", {
+                    "format": "png", "captureBeyondViewport": True,
+                    "clip": {"x": target["x"], "y": target["y"],
+                             "width": target["width"], "height": target["height"], "scale": 1},
+                })
+                shots.append((target, shot["data"]))
+            for target, data in shots:
+                payload = json.dumps({"target": target, "data": data})
+                replaced = cmd("Runtime.evaluate", {
+                    "expression": """((item) => {
+                        const el = document.querySelector(`[data-carve-shot="${item.target.id}"]`);
+                        if (!el) return false;
+                        const img = document.createElement('img');
+                        img.src = 'data:image/png;base64,' + item.data;
+                        img.className = (item.target.className + ' carve-static-image').trim();
+                        img.alt = item.target.alt;
+                        img.style.width = item.target.cssWidth + 'px';
+                        img.style.height = item.target.cssHeight + 'px';
+                        if (item.target.verticalAlign !== null) {
+                            img.style.verticalAlign = item.target.verticalAlign + 'px';
+                        } else {
+                            img.style.display = 'block';
+                            img.style.margin = item.target.margin;
+                        }
+                        el.replaceWith(img);
+                        return true;
+                    })(""" + payload + ")",
+                    "returnByValue": True,
+                })
+                if replaced.get("result", {}).get("value") is not True:
+                    raise RuntimeError(f"CDP image replacement failed for target {target['id']}")
+            cmd("Runtime.evaluate", {
+                "expression": "document.querySelectorAll('style').forEach(style => { if (style.textContent.includes('.katex .katex-mathml')) style.remove(); })",
+            })
+        result = cmd("Runtime.evaluate", {
+            "expression": """(() => {
+                for (const canvas of document.querySelectorAll('canvas')) {
+                    const rect = canvas.getBoundingClientRect();
+                    const img = document.createElement('img');
+                    img.src = canvas.toDataURL('image/png');
+                    img.id = canvas.id;
+                    img.className = canvas.className;
+                    img.style.cssText = canvas.style.cssText;
+                    img.style.width = `${rect.width}px`;
+                    img.style.height = `${rect.height}px`;
+                    const label = canvas.getAttribute('aria-label');
+                    const labelledBy = canvas.getAttribute('aria-labelledby');
+                    img.alt = label || (labelledBy ? labelledBy.split(/\\s+/).map(id =>
+                        document.getElementById(id)?.textContent?.trim() || '').join(' ').trim() : '') ||
+                        (canvas.getAttribute('role') === 'img' ? canvas.getAttribute('title') || '' : '');
+                    canvas.replaceWith(img);
+                }
+                document.querySelectorAll('script').forEach(script => script.remove());
+                return '<!DOCTYPE html>\\n' + document.documentElement.outerHTML;
+            })()""",
+            "returnByValue": True,
+        })
+        if "exceptionDetails" in result or not isinstance(result.get("result", {}).get("value"), str):
+            raise RuntimeError(f"CDP snapshot failed: {result.get('exceptionDetails', result)}")
+        content = result["result"]["value"]
+        tmp = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=PDF.parent,
+                                             prefix=f".{PDF.name}.", suffix=".tmp", delete=False) as output:
+                tmp = Path(output.name)
+                output.write(content)
+            os.replace(tmp, PDF)
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
+        print(f"wrote {PDF}")
+    else:
+        result = cmd("Page.printToPDF", {
+            "printBackground": True,
+            "preferCSSPageSize": True,
+            "displayHeaderFooter": (DISPLAY_FOOTER or bool(HEADER_TEXT)) and not USE_CSS_MARGINS,
+            "headerTemplate": HEADER,
+            "footerTemplate": FOOTER if DISPLAY_FOOTER else "<span></span>",
+            "generateDocumentOutline": True,
+        })
+        pdf_bytes = base64.b64decode(result["data"])
+        if SOURCE_DATE:
+            pdf_bytes = with_date(pdf_bytes, SOURCE_DATE)
+        if AUTHOR:
+            pdf_bytes = with_author(pdf_bytes, AUTHOR)
 
-    # Atomic write: temp then replace, so a failure never leaves a partial PDF.
-    tmp = PDF.with_suffix(PDF.suffix + ".tmp")
-    tmp.write_bytes(pdf_bytes)
-    os.replace(tmp, PDF)
-    print(f"wrote {PDF}")
+        # Atomic write: temp then replace, so a failure never leaves a partial PDF.
+        tmp = PDF.with_suffix(PDF.suffix + ".tmp")
+        tmp.write_bytes(pdf_bytes)
+        os.replace(tmp, PDF)
+        print(f"wrote {PDF}")
 finally:
     if ws is not None:
         try:

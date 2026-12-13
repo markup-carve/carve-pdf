@@ -679,7 +679,7 @@ if [ "${CARVE_SKIP_BROWSER:-0}" != 1 ]; then
   for be in "${backends[@]}"; do
     echo "== browser suites: $be =="
     if ! CARVE_RENDERER="$be" python3 "$HERE/tests/styling.py"; then fail=$((fail+1)); fi
-    for suite in styling-watch theme-snapshot panels listings fences resources print-content print-styles; do
+    for suite in styling-watch theme-snapshot panels listings fences resources print-content print-styles static-html; do
       if ! CARVE_RENDERER="$be" "$HERE/tests/$suite.sh"; then
         fail=$((fail+1))
       fi

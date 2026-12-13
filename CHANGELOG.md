@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Improvements
 
+- Add `--html --static` for script-free vector HTML and `--static=images` for PHP PDF engines, with formulas and diagrams captured as PNG images.
 - `make deps` installs the engine versions `engine-pins.json` names into `_deps/`, and `make check` warns when a backend loads a different engine version. `render.php --probe` and `render.mjs --probe` print the engine version.
 - `SOURCE_DATE_EPOCH` sets the PDF's creation and modification dates, so two builds of the same document with the same Chrome are identical.
 

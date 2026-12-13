@@ -10,6 +10,8 @@ section page-breaks and page numbers.
 crv2pdf examples/demo.crv            # -> examples/demo.pdf
 crv2pdf post.crv out.pdf             # explicit output
 crv2pdf post.crv --html              # standalone styled HTML  -> post.html
+crv2pdf post.crv --html --static     # rendered HTML without scripts -> post.html
+crv2pdf post.crv --html --static=images  # formulas and diagrams as PNG -> post.html
 crv2pdf post.crv --md                # Markdown                -> post.md
 crv2pdf post.crv --txt               # plain text              -> post.txt
 
@@ -23,6 +25,17 @@ crv2pdf post.crv --theme ./my-theme
 
 Output format defaults to `--pdf`. `--html` emits a self-contained styled document
 (CSS inlined); `--md` / `--txt` use the engine's Markdown and plain-text exports (either backend).
+Add `--static` (or `--static=vector`) to `--html` for browsers, email, and e-books.
+Chrome renders math and diagrams, replaces chart canvases with PNG images, and
+removes scripts. Use `--static=images` for PHP PDF engines. It also captures
+formulas and diagrams as PNG images, avoiding SVG and KaTeX rendering problems.
+Those images are not selectable and make the HTML file larger. PHP engines can
+still differ in page layout. Both modes need Chrome and Python `websocket-client`
+at build time.
+The saved HTML keeps relative image paths relative to its output location, so
+the images must still be available there. It uses print media styles and a
+794 by 1123 pixel viewport; page headers, footers, and page breaks still depend
+on the HTML consumer. D2 remains unrendered because it cannot run offline.
 
 **Batch.** Pass several `.crv` files (or set `--out-dir DIR`) to render each; outputs
 are named `<basename>.<fmt>` beside the input or in `--out-dir`. Inputs with the
@@ -188,8 +201,8 @@ costs, and fails only when no engine resolves.
 |------|--------------|------------|
 | A renderer backend, PHP **or** Node, with its engine (see above) | everything | nothing renders |
 | Python 3 | `--html`, `--pdf` | `--md` and `--txt` still work |
-| `websocket-client` | `--pdf` | `--html`, `--md`, `--txt` still work |
-| Google Chrome or Chromium | `--pdf` | `--html`, `--md`, `--txt` still work |
+| `websocket-client` | `--pdf`, `--html --static` | plain `--html`, `--md`, `--txt` still work |
+| Google Chrome or Chromium | `--pdf`, `--html --static` | plain `--html`, `--md`, `--txt` still work |
 | Pygments | highlighted code fences | fences render readable but unhighlighted |
 | KaTeX | math | math renders as raw TeX |
 | Mermaid | ` ```mermaid ` blocks | the diagram source stays visible |
