@@ -34,6 +34,14 @@ pin. Run `make deps` again after pulling a pin change.
 crv2pdf examples/demo.crv
 ```
 
+Use `--html --static` (or `--static=vector`) for browsers, email, and e-books.
+It renders diagrams and math in Chrome, converts chart canvases to PNG images,
+and removes scripts. Use `--html --static=images` for PHP PDF engines: Chrome
+also turns formulas and diagrams into PNG images. This avoids SVG and KaTeX
+compatibility problems, but formulas and diagrams are no longer selectable and
+the HTML file is larger. PHP engines can still lay out the same page differently.
+Both modes need Chrome and Python `websocket-client` at build time.
+
 In a container where Chromium cannot use its sandbox, run as a non-root user
 with `CARVE_CHROME_NO_SANDBOX=1`. For example:
 

@@ -2,7 +2,7 @@
 #
 # crv2pdf - render Carve (.crv) documents to PDF / HTML / Markdown / text.
 #
-#   crv2pdf <input.crv> [output] [--pdf|--html|--md|--txt]   single file
+#   crv2pdf <input.crv> [output] [--pdf|--html|--md|--txt] [--static[=vector|images]]
 #   crv2pdf a.crv b.crv ...        [--out-dir DIR] [--fmt]     batch
 #   crv2pdf --watch <input.crv> [output] [--fmt]               rebuild on change
 #   crv2pdf --version                                          print the version
@@ -23,6 +23,7 @@
 # Output format (default --pdf):
 #   --pdf   paginated PDF (render -> wrap -> Chrome print)
 #   --html  standalone styled HTML document (render -> wrap)
+#   --html --static  HTML rendered by Chrome with scripts removed
 #   --md    Markdown
 #   --txt   plain text
 #
@@ -58,6 +59,7 @@ THEMES="$HERE/themes"
 
 # --- parse args -------------------------------------------------------------
 FORMAT="pdf"
+STATIC=0
 WATCH=0
 OUT_DIR=""
 INCLUDE_ROOT=""
@@ -70,7 +72,7 @@ PLANTUML_SERVER="${CARVE_PLANTUML_SERVER:-}"
 META_FILE=""
 THEME=""
 POS=()
-usage() { echo "usage: crv2pdf <input.crv> [output] [--pdf|--html|--md|--txt] [--css FILE]... [--theme NAME|DIR] [--watch] [--out-dir DIR] [--include-root DIR] [--no-includes] [--allow-remote] [--link-base URL] [--plantuml-jar PATH|--plantuml-server URL] [--version]" >&2; exit 2; }
+usage() { echo "usage: crv2pdf <input.crv> [output] [--pdf|--html|--md|--txt] [--static[=vector|images] with --html] [--css FILE]... [--theme NAME|DIR] [--watch] [--out-dir DIR] [--include-root DIR] [--no-includes] [--allow-remote] [--link-base URL] [--plantuml-jar PATH|--plantuml-server URL] [--version]" >&2; exit 2; }
 need_value() {  # need_value <flag> <remaining args...>
   [ $# -ge 2 ] || { echo "crv2pdf: $1 needs a value" >&2; usage; }
 }
@@ -78,6 +80,9 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --version|-V) echo "crv2pdf $CRV2PDF_VERSION"; exit 0 ;;
     --pdf|--html|--md|--txt) FORMAT="${1#--}" ;;
+    --static|--static=vector) STATIC=1 ;;
+    --static=images) STATIC=images ;;
+    --static=*) echo "crv2pdf: unknown static mode: ${1#--static=}" >&2; usage ;;
     --format=*) FORMAT="${1#--format=}" ;;
     --format) need_value "$@"; FORMAT="$2"; shift ;;
     --watch|-w) WATCH=1 ;;
@@ -110,12 +115,13 @@ case "$FORMAT" in
   pdf|html|md|txt) ;;
   *) echo "crv2pdf: unknown format: $FORMAT (want pdf, html, md or txt)" >&2; usage ;;
 esac
+[ "$STATIC" = 0 ] || [ "$FORMAT" = html ] || { echo "crv2pdf: --static requires --html" >&2; usage; }
 [ ${#POS[@]} -ge 1 ] || usage
 
 # Resolve trusted styles once so a typo fails before any output is written.
 for i in "${!CSS_FILES[@]}"; do
   [ -f "${CSS_FILES[$i]}" ] && [ -r "${CSS_FILES[$i]}" ] || { echo "crv2pdf: stylesheet not readable: ${CSS_FILES[$i]}" >&2; exit 2; }
-  CSS_FILES[$i]="$(realpath "${CSS_FILES[$i]}")"
+  CSS_FILES[i]="$(realpath "${CSS_FILES[i]}")"
 done
 THEME_CSS="$THEMES/base.css"
 THEME_CONFIG=""
@@ -134,8 +140,13 @@ if [ "$FORMAT" = "html" ] || [ "$FORMAT" = "pdf" ]; then
     echo "crv2pdf: --$FORMAT needs python3, which is not on PATH (--md and --txt work without it)" >&2
     exit 1
   fi
-  if [ "$FORMAT" = "pdf" ] && ! python3 -c 'import websocket' 2>/dev/null; then
-    echo "crv2pdf: --pdf needs the websocket-client Python package: pip install websocket-client" >&2
+  if { [ "$FORMAT" = "pdf" ] || [ "$STATIC" != 0 ]; } && ! python3 -c 'import websocket' 2>/dev/null; then
+    local_format="--pdf"; [ "$STATIC" = 0 ] || local_format="--html --static"
+    echo "crv2pdf: $local_format needs the websocket-client Python package: pip install websocket-client" >&2
+    exit 1
+  fi
+  if [ "$STATIC" != 0 ] && ! { command -v "${CHROME_BIN:-google-chrome}" >/dev/null 2>&1 || command -v google-chrome-stable >/dev/null 2>&1 || command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1 || command -v chrome >/dev/null 2>&1; }; then
+    echo "crv2pdf: --html --static needs Chrome/Chromium (set CHROME_BIN)" >&2
     exit 1
   fi
 fi
@@ -194,7 +205,8 @@ if [ "$RENDERER" = "auto" ]; then
 fi
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/crv2pdf.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
+STATIC_TEMP=""
+trap 'if [ -n "$STATIC_TEMP" ]; then rm -f "$STATIC_TEMP"; fi; rm -rf "$WORK"' EXIT
 export CARVE_PLANTUML_NOTE_FILE="$WORK/plantuml-note"
 
 render_meta() {  # render_meta <in> -> the engine's frontmatter block on stdout
@@ -262,8 +274,28 @@ build_one() {  # build_one <input.crv> <output>
     "$THEME_CSS" "$THEMES/print.css" >/dev/null || return 1
 
   if [ "$FORMAT" = "html" ]; then
-    cp "$WORK/doc.html" "$out" || return 1
-    echo "$out ($RENDERER backend, html)"
+    if [ "$STATIC" != 0 ]; then
+      local outdir; outdir="$(cd "$(dirname "$out")" && pwd)" || return 1
+      STATIC_TEMP="$(mktemp "$outdir/.$(basename "$out").crv2pdf-static.XXXXXX.html")" || return 1
+      cp "$WORK/doc.html" "$STATIC_TEMP" || { rm -f "$STATIC_TEMP"; STATIC_TEMP=""; return 1; }
+      local allow=(--allow-dir "$srcdir")
+      if [ -n "$INCLUDE_ROOT" ]; then allow+=(--allow-dir "$INCLUDE_ROOT"); fi
+      while IFS= read -r cssdep; do
+        [ -z "$cssdep" ] || allow+=(--allow-file "$cssdep")
+      done < "$WORK/css-deps"
+      allow+=(${PRINT_ARGS[@]+"${PRINT_ARGS[@]}"})
+      local snapshot=(--snapshot); [ "$STATIC" != images ] || snapshot=(--snapshot-images)
+      if ! python3 "$LIB/print_cdp.py" "${snapshot[@]}" "$STATIC_TEMP" "$out" "${allow[@]}" >/dev/null; then
+        rm -f "$STATIC_TEMP"; STATIC_TEMP=""
+        echo "crv2pdf: static HTML rendering failed: $out" >&2
+        return 1
+      fi
+      rm -f "$STATIC_TEMP"; STATIC_TEMP=""
+      echo "$out ($RENDERER backend, static html)"
+    else
+      cp "$WORK/doc.html" "$out" || return 1
+      echo "$out ($RENDERER backend, html)"
+    fi
     return 0
   fi
 
