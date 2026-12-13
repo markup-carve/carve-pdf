@@ -5,7 +5,7 @@ HERE := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 LINK := $(BINDIR)/crv2pdf
 
 .DEFAULT_GOAL := help
-.PHONY: help check install uninstall test
+.PHONY: help check deps install uninstall test
 
 help: ## Show available targets
 	@grep -hE '^[a-z]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  make %-10s %s\n", $$1, $$2}'
@@ -15,12 +15,24 @@ check: ## Verify dependencies (fatal only if no renderer backend resolves an eng
 	@ok=1; \
 	echo "required:"; \
 	php_ok=0; node_ok=0; \
-	if command -v php >/dev/null 2>&1 && php "$(HERE)/lib/render.php" --probe >/dev/null 2>&1; then php_ok=1; fi; \
-	if command -v node >/dev/null 2>&1 && node "$(HERE)/lib/render.mjs" --probe >/dev/null 2>&1; then node_ok=1; fi; \
+	if command -v php >/dev/null 2>&1 && php_v=$$(php "$(HERE)/lib/render.php" --probe 2>/dev/null); then php_ok=1; fi; \
+	if command -v node >/dev/null 2>&1 && node_v=$$(node "$(HERE)/lib/render.mjs" --probe 2>/dev/null); then node_ok=1; fi; \
 	if [ $$php_ok -eq 1 ] || [ $$node_ok -eq 1 ]; then \
 		echo "  renderer:             $$([ $$php_ok -eq 1 ] && echo -n 'php ')$$([ $$node_ok -eq 1 ] && echo -n 'js')"; \
+		pins="$(HERE)/engine-pins.json"; \
+		if [ $$php_ok -eq 1 ]; then \
+			pin=$$(php -r 'echo json_decode(file_get_contents($$argv[1]), true)["carve-php"] ?? "";' "$$pins"); \
+			if [ "$$php_v" = "$$pin" ]; then echo "  carve-php:            $$php_v"; \
+			else echo "  WARN carve-php:       $$php_v, but engine-pins.json pins $$pin - run 'make deps'"; fi; \
+		fi; \
+		if [ $$node_ok -eq 1 ]; then \
+			pin=$$(node -p 'require(process.argv[1])["carve-js"] ?? ""' "$$pins"); \
+			if [ "$$node_v" = "$$pin" ]; then echo "  carve-js:             $$node_v"; \
+			else echo "  WARN carve-js:        $$node_v, but engine-pins.json pins $$pin - run 'make deps'"; fi; \
+		fi; \
 	else \
 		echo "  MISSING renderer:     no Carve engine resolves - nothing can be rendered"; \
+		echo "                        'make deps' installs the pinned engines into _deps/"; \
 		if command -v php >/dev/null 2>&1; then \
 			echo "                        php is on PATH but no autoloader provides MarkupCarve\\Carve"; \
 			echo "                        composer require markup-carve/carve-php:^0.2"; \
@@ -44,6 +56,25 @@ check: ## Verify dependencies (fatal only if no renderer backend resolves an eng
 	python3 "$(HERE)/lib/assets.py" 2>/dev/null || echo "  WARN client libraries: could not be checked (needs python3)"; \
 	echo "  WARN @terrastruct/d2: unsupported in offline file: print pages"; \
 	[ $$ok -eq 1 ] || { echo "check failed: no renderer backend resolves a Carve engine"; exit 1; }
+
+deps: ## Install the engines engine-pins.json names into _deps/ (php and js)
+	@pins="$(HERE)/engine-pins.json"; any=0; \
+	if command -v composer >/dev/null 2>&1; then \
+		pin=$$(php -r 'echo json_decode(file_get_contents($$argv[1]), true)["carve-php"];' "$$pins"); \
+		mkdir -p "$(HERE)/_deps/php"; \
+		composer require --working-dir="$(HERE)/_deps/php" "markup-carve/carve-php:$$pin" --no-interaction --no-progress --quiet \
+			|| { echo "deps: composer could not install carve-php $$pin"; exit 1; }; \
+		echo "  carve-php $$pin -> _deps/php"; any=1; \
+	else echo "  skip carve-php: composer is not on PATH"; fi; \
+	if command -v npm >/dev/null 2>&1; then \
+		pin=$$(node -p 'require(process.argv[1])["carve-js"]' "$$pins"); \
+		mkdir -p "$(HERE)/_deps/js"; \
+		[ -f "$(HERE)/_deps/js/package.json" ] || echo '{"private":true}' > "$(HERE)/_deps/js/package.json"; \
+		npm install --prefix "$(HERE)/_deps/js" "@markup-carve/carve@$$pin" --no-audit --no-fund --silent \
+			|| { echo "deps: npm could not install carve-js $$pin"; exit 1; }; \
+		echo "  carve-js $$pin -> _deps/js"; any=1; \
+	else echo "  skip carve-js: npm is not on PATH"; fi; \
+	[ $$any -eq 1 ] || { echo "deps: neither composer nor npm is on PATH"; exit 1; }
 
 install: check ## Symlink crv2pdf onto PATH (PREFIX overridable)
 	@mkdir -p "$(BINDIR)"

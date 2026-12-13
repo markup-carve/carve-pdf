@@ -24,8 +24,9 @@ declare(strict_types=1);
  * $CARVE_PHP_AUTOLOAD, falling back to locations relative to this script: the
  * vendor/ beside it, the repo's _deps/carve-php or _deps/php install, a sibling checkout.
  *
- * --probe exits 0 if the autoloader resolves and 1 if it does not, printing
- * nothing, so crv2pdf can pick a backend that actually works.
+ * --probe exits 0 if the autoloader resolves and 1 if it does not, so crv2pdf
+ * can pick a backend that actually works. On success it prints the engine
+ * version, which `make check` compares with engine-pins.json.
  */
 
 use MarkupCarve\Carve\Carve;
@@ -107,6 +108,7 @@ if (!class_exists(Carve::class) || !method_exists(Carve::class, 'render') || !cl
     fail("autoloader {$autoload} needs carve-php 0.2.1 or later");
 }
 if ($probeOnly) {
+    echo (\Composer\InstalledVersions::getPrettyVersion('markup-carve/carve-php') ?? 'unknown'), "\n";
     exit(0);
 }
 

@@ -159,8 +159,11 @@ lists what each backend renders. `--md` and `--txt` use the 0.2 Markdown and pla
 the engine the backend runs.
 
 CI builds both engines from the release tags that `engine-pins.json` names.
-Locally, point the backends at an installed 0.2 package or a checkout of each
-engine's `main`.
+Locally, `make deps` installs those versions into `_deps/php` and `_deps/js`
+(with Composer and npm; a missing tool skips its engine). `make check` prints
+the engine version each backend loads and warns when it differs from the pin.
+To test against something else, point the backends at an installed 0.2 package
+or a checkout of each engine's `main`.
 
 Point the backend at its library:
 - `CARVE_PHP_AUTOLOAD` - a `vendor/autoload.php` providing `MarkupCarve\Carve`,
