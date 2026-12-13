@@ -108,7 +108,9 @@ if (!class_exists(Carve::class) || !method_exists(Carve::class, 'render') || !cl
     fail("autoloader {$autoload} needs carve-php 0.2.1 or later");
 }
 if ($probeOnly) {
-    echo (\Composer\InstalledVersions::getPrettyVersion('markup-carve/carve-php') ?? 'unknown'), "\n";
+    $iv = \Composer\InstalledVersions::class;
+    echo (class_exists($iv) && $iv::isInstalled('markup-carve/carve-php')
+        ? ($iv::getPrettyVersion('markup-carve/carve-php') ?? 'unknown') : 'unknown'), "\n";
     exit(0);
 }
 

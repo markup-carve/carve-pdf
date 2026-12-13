@@ -74,7 +74,11 @@ deps: ## Install the engines engine-pins.json names into _deps/ (php and js)
 			|| { echo "deps: npm could not install carve-js $$pin"; exit 1; }; \
 		echo "  carve-js $$pin -> _deps/js"; any=1; \
 	else echo "  skip carve-js: npm is not on PATH"; fi; \
-	[ $$any -eq 1 ] || { echo "deps: neither composer nor npm is on PATH"; exit 1; }
+	[ $$any -eq 1 ] || { echo "deps: neither composer nor npm is on PATH"; exit 1; }; \
+	[ -z "$$CARVE_PHP_AUTOLOAD" ] || echo "  WARN CARVE_PHP_AUTOLOAD is set and wins over _deps/php"; \
+	[ -z "$$CARVE_JS" ] || echo "  WARN CARVE_JS is set and wins over _deps/js"; \
+	[ ! -f "$(HERE)/vendor/autoload.php" ] || echo "  WARN $(HERE)/vendor/ is loaded before _deps/php"; \
+	[ ! -d "$(HERE)/node_modules/@markup-carve/carve" ] || echo "  WARN $(HERE)/node_modules/ is loaded before _deps/js"
 
 install: check ## Symlink crv2pdf onto PATH (PREFIX overridable)
 	@mkdir -p "$(BINDIR)"
