@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/markup-carve/carve-pdf)](https://github.com/markup-carve/carve-pdf/releases/latest)
 [![License](https://img.shields.io/github/license/markup-carve/carve-pdf)](LICENSE)
 
-Render Carve documents to paginated PDF through HTML and Chromium. The renderer uses the Carve 0.2 engines (carve-js and carve-php, pinned by commit in `engine-pins.json`). See the [Carve documentation](https://markup-carve.github.io/carve/).
+Render Carve documents to paginated PDF through HTML and Chromium. The renderer uses the Carve 0.2 engines (carve-js and carve-php, pinned by release in `engine-pins.json`). See the [Carve documentation](https://markup-carve.github.io/carve/).
 
 Features include citations and bibliographies, glossary links, indexes,
 sanitized SVG image fences, math, Mermaid, charts, Graphviz, WaveDrom, ABC,
@@ -20,8 +20,13 @@ tokens, print classes, and page headers and footers.
 ## Install
 
 ```sh
+make deps
 make install
 ```
+
+`make deps` installs the carve-php and carve-js versions that `engine-pins.json`
+names into `_deps/`. `make check` warns when an engine in use differs from that
+pin. Run `make deps` again after pulling a pin change.
 
 ## Usage
 
