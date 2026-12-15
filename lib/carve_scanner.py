@@ -3028,7 +3028,7 @@ class _BaseCarveLexer(RegexLexer, metaclass=_ScanMeta):
 
             # Local adaptation for C2-I-115. Only the shaft must be exact.
             # Keep short forms together and allow adjacent angle brackets.
-            (r'<=>|<={4,}|={4,}', Text),
+            (r'<=>', Text),
             (r'<(?:-{2,3}|={2,3})>|<-{2,3}(?!-)|<={2,3}(?!=)|(?<!-)-{2,3}>|(?<![=])={2,3}>', Operator),
             # A link opener ends the text run. Resolve the left neighbor
             # after scanning so an arrow or link closer also ends its run.

@@ -276,6 +276,10 @@ block.insert(task, (
 table.insert(0, (r'\|=(?=[ \t{<>?~|]|$)', Operator.Table.Header))
 
 
+# Consume long separators before trying the inline span rules.
+inline.insert(0, (r'<?={4,}', Text))
+
+
 class CarveLexer(old._BaseCarveLexer):
     """Lexer for Carve 0.2 source."""
 
