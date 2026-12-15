@@ -1,6 +1,6 @@
 """Carve 0.2 rules built on the shared token scanner.
 
-Vendored from pygments-carve 0.2.0 (MIT) for offline PDF rendering.
+Vendored from pygments-carve 0.2.1 (MIT) for offline PDF rendering.
 """
 
 import re

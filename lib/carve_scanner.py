@@ -1,6 +1,6 @@
 """Pygments lexer for the Carve markup language.
 
-Vendored from pygments-carve 0.2.0 (MIT) for offline PDF rendering.
+Vendored from pygments-carve 0.2.1 (MIT) for offline PDF rendering.
 
 Carve is a lightweight markup language for documents and the web. Its inline
 delimiters
@@ -3023,17 +3023,11 @@ class _BaseCarveLexer(RegexLexer, metaclass=_ScanMeta):
             (r'(?<![\w/])@(?=[\w.-]*[A-Za-z])[\w][\w.-]*', Name.Variable.Magic),
             (r'(?<![\w&])\#(?=[\w-]*[A-Za-z])[\w][\w-]*', Name.Variable.Instance),
 
-            # Smart typography: the spec grammar's `arrow`, `comparison` and
-            # `typographic_symbol` plus the dash and ellipsis runs. The 0.2.1
-            # long arrows are tokens, while `<=>` is ordinary text.
-            # `->`, `<-`, `<->` (carve#4815), `(c)` and `(r)` (carve#4808)
-            # remain text.
-            #
-            # Longest first, or a shorter alternative that prefixes a longer one
-            # wins: `<--->` before `<-->`, `<===>` before `<==>`. An arrow needs its
-            # exact hyphen run: `a--->b` is an em dash and `>` (carve#4851).
-            (r'<=>|<={4,}|={4,}', Text),
-            (r'<--->|<---(?!-)|(?<!-)--->|<-->|<--(?!-)|(?<!-)-->|<===>|<===(?!=)|(?<![=])===>(?!=)|<==>|<==(?![=>])|(?<![=])==>|!=|<=|>=', Operator),
+            # Local adaptation for C2-I-115. Only the shaft must be exact.
+            # Keep short forms together and allow adjacent angle brackets.
+            (r'<=>', Text),
+            (r'<(?:-{2,3}|={2,3})>|<-{2,3}(?!-)|<={2,3}(?!=)|(?<!-)-{2,3}>|(?<![=])={2,3}>', Operator),
+            (r'(?<![<>=!])(?:!=|<=|>=)(?![<>=!])', Operator),
             (r'(?<!-)---(?!-)|(?<!-)--(?!-)', Punctuation),
             (r'\.\.\.', Punctuation),
             # `(tm) +-` render fixed characters, the same kind of thing the
