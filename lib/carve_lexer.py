@@ -1,6 +1,6 @@
 """Carve 0.2 rules built on the shared token scanner.
 
-Vendored from pygments-carve 0.2.0 (MIT) for offline PDF rendering.
+Vendored from pygments-carve 0.2.1 (MIT) for offline PDF rendering.
 """
 
 import re
@@ -276,6 +276,26 @@ block.insert(task, (
 table.insert(0, (r'\|=(?=[ \t{<>?~|]|$)', Operator.Table.Header))
 
 
+# An image label may continue within the paragraph.
+image = next(rule for rule in inline if rule[0] is old._IMAGE)
+inline[inline.index(image)] = changed(image, old._Scan(
+    r'(!' + old._LINE_LABEL + r')(\()', r'([^)\n]*)(\))', r'\)', stop=True,
+    reach='paragraph'))
+
+# Preserve the ordinary token of each enclosing state for rejected comparisons.
+# Leave a following arrow shaft available to the arrow rule.
+COMPARISON_TOKENS = set()
+for entries in rules.values():
+    if 'inlinecontent' in entries:
+        fallback = entries[-2] if entries[-1][0] == r'\n' else entries[-1]
+        COMPARISON_TOKENS.add(fallback[1].Comparison)
+        entries.insert(entries.index('inlinecontent') + 1,
+                       (r'(?:!=|<=|>=)(?![=>])', fallback[1].Comparison))
+
+# Consume long separators before trying the inline span rules.
+inline.insert(0, (r'<?={4,}', Text))
+
+
 class CarveLexer(old._BaseCarveLexer):
     """Lexer for Carve 0.2 source."""
 
@@ -284,3 +304,32 @@ class CarveLexer(old._BaseCarveLexer):
     filenames = ['*.crv']
     mimetypes = ['text/x-carve']
     tokens = rules
+
+    def _iter_tokens(self, text, stack):
+        """Apply C2-I-117 within text, including styled text, between inline elements."""
+        tokens = super()._iter_tokens(text, stack)
+        if '!=' in text or '<=' in text or '>=' in text:
+            return self._comparisons(text, tokens)
+        return tokens
+
+    def _comparisons(self, text, tokens):
+        previous = pending = None
+        for index, token, value in tokens:
+            if pending is not None:
+                # A link, image or literal opener starts a separate element.
+                opener = token in (Punctuation, String.Other) or (token is Operator and value == '!')
+                kind = pending[2] if value.startswith(('<', '!')) and not opener else Operator
+                yield pending[0], kind, pending[1]
+                previous = kind
+                pending = None
+            if token in COMPARISON_TOKENS:
+                boundary = previous in (Operator, Operator.Table.Header, Punctuation, String.Escape)
+                if index and text[index - 1] in '<>=!' and not boundary:
+                    token = token.parent
+                else:
+                    pending = index, value, token.parent
+                    continue
+            yield index, token, value
+            previous = token
+        if pending is not None:
+            yield pending[0], Operator, pending[1]
