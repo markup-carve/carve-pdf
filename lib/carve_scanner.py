@@ -2312,6 +2312,9 @@ class _BaseCarveLexer(RegexLexer, metaclass=_ScanMeta):
                     attached = (any(previous in end for end in _ELEMENT_ENDS)
                                 and not before.isspace())
                 token = Name.Attribute if attached else Text
+            elif token is Operator.Comparison:
+                adjacent = previous is Text and index and text[index - 1] in '<>=!'
+                token = Text if adjacent else Operator
             previous = token
             yield index, token, value
 
@@ -3025,9 +3028,12 @@ class _BaseCarveLexer(RegexLexer, metaclass=_ScanMeta):
 
             # Local adaptation for C2-I-115. Only the shaft must be exact.
             # Keep short forms together and allow adjacent angle brackets.
-            (r'<=>', Text),
+            (r'<=>|<={4,}|={4,}', Text),
             (r'<(?:-{2,3}|={2,3})>|<-{2,3}(?!-)|<={2,3}(?!=)|(?<!-)-{2,3}>|(?<![=])={2,3}>', Operator),
-            (r'(?<![<>=!])(?:!=|<=|>=)(?![<>=!])', Operator),
+            # A link opener ends the text run. Resolve the left neighbor
+            # after scanning so an arrow or link closer also ends its run.
+            (r'(?:!=|<=|>=)(?:(?![<>=!])|(?=<(?:' + _AUTOLINK_BODY
+             + r')>|' + _CROSS_REFERENCE + r'))', Operator.Comparison),
             (r'(?<!-)---(?!-)|(?<!-)--(?!-)', Punctuation),
             (r'\.\.\.', Punctuation),
             # `(tm) +-` render fixed characters, the same kind of thing the

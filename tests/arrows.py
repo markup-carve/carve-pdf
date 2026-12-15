@@ -26,3 +26,14 @@ for spelling in ("!==", ">>=", ">=>", "<====>", "---->"):
     assert not any(kind in Operator for kind, _ in lex(spelling, CarveLexer())), spelling
 for spelling in ("!=", "<=", ">=", "-->", "--->", "<==", "<===>"):
     assert [s for kind, s in lex(spelling, CarveLexer()) if kind in Operator] == [spelling]
+
+for source, expected in (
+    ("a -->!= b", ["-->", "!="]),
+    ("!=<https://example.com>!=", ["!=", "!="]),
+    ("!=<==", ["<=="]),
+    ("!==>", ["==>"]),
+):
+    assert [s for kind, s in lex(source, CarveLexer()) if kind in Operator] == expected, source
+
+separator = "=" * 80
+assert [s for _, _, s in CarveLexer().get_tokens_unprocessed(separator)] == [separator]
