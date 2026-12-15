@@ -276,6 +276,22 @@ block.insert(task, (
 table.insert(0, (r'\|=(?=[ \t{<>?~|]|$)', Operator.Table.Header))
 
 
+# An image label may continue within the paragraph.
+image = next(rule for rule in inline if rule[0] is old._IMAGE)
+inline[inline.index(image)] = changed(image, old._Scan(
+    r'(!' + old._LINE_LABEL + r')(\()', r'([^)\n]*)(\))', r'\)', stop=True,
+    reach='paragraph'))
+
+# Preserve the ordinary token of each enclosing state for rejected comparisons.
+# Leave a following arrow shaft available to the arrow rule.
+COMPARISON_TOKENS = set()
+for entries in rules.values():
+    if 'inlinecontent' in entries:
+        fallback = entries[-2] if entries[-1][0] == r'\n' else entries[-1]
+        COMPARISON_TOKENS.add(fallback[1].Comparison)
+        entries.insert(entries.index('inlinecontent') + 1,
+                       (r'(?:!=|<=|>=)(?![=>])', fallback[1].Comparison))
+
 # Consume long separators before trying the inline span rules.
 inline.insert(0, (r'<?={4,}', Text))
 
@@ -302,16 +318,16 @@ class CarveLexer(old._BaseCarveLexer):
             if pending is not None:
                 # A link, image or literal opener starts a separate element.
                 opener = token in (Punctuation, String.Other) or (token is Operator and value == '!')
-                kind = Text if value.startswith(('<', '!')) and not opener else Operator
+                kind = pending[2] if value.startswith(('<', '!')) and not opener else Operator
                 yield pending[0], kind, pending[1]
                 previous = kind
                 pending = None
-            if token is Operator.Comparison:
-                boundary = previous in (Operator, Punctuation, String.Escape)
+            if token in COMPARISON_TOKENS:
+                boundary = previous in (Operator, Operator.Table.Header, Punctuation, String.Escape)
                 if index and text[index - 1] in '<>=!' and not boundary:
-                    token = Text
+                    token = token.parent
                 else:
-                    pending = index, value
+                    pending = index, value, token.parent
                     continue
             yield index, token, value
             previous = token

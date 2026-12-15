@@ -42,3 +42,14 @@ for source in ("a *!=!=* b", "= x >>= z", "[!=!=](url)", "!=!missing"):
     assert not any(kind in Operator for kind, _ in lex(source, CarveLexer())), source
 for source in ("a !=![alt](image.png)", "a !=!`code`", "a !=![alt][ref]"):
     assert (Operator, "!=") in list(lex(source, CarveLexer())), source
+
+from pygments.token import Generic  # noqa: E402
+
+for source, expected in (
+    ("|=>= x |", [">="]),
+    ("a !=![foo\nbar](image.png)", ["!="]),
+    ("!=</#m.dot>!=", ["!=", "!="]),
+):
+    assert [s for kind, s in lex(source, CarveLexer()) if kind is Operator] == expected, source
+for source, style in (("= x >>= z", Generic.Heading), ("*a >>= b*", Generic.Strong)):
+    assert (style, ">=") in list(lex(source, CarveLexer())), source

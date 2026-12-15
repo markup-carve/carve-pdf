@@ -1096,7 +1096,7 @@ _LINK_ATTRS = r'(' + _LABEL + r')(?=' + _ATTRS + r')'
 #: is one that keeps the paragraph open.
 _LINE_LABEL = _label(inner=r'[^\[\]\\\n]|\\.|\n(?![ \t]*(?:\n|\Z|[#>|]|`{3}|~{3}|[-*+:] |\d+[.)] ))')
 _CROSS_LINE_REF = r'!?(?!' + _LABEL + _LABEL + r')' + _LINE_LABEL + _LINE_LABEL
-_CROSS_REFERENCE = r'(</)(#[\w-]+)(>)'
+_CROSS_REFERENCE = r'(</)(#[^> \r\n]+)(>)'
 #: An autolink body (06-inline-links-images.ebnf): a URL of `url_char`s, which
 #: excludes `"`, `\`, a backtick, `{`, `}`, `|`, `^`, controls and format
 #: characters, or an email address that ends in a dot and letters.
@@ -3027,8 +3027,6 @@ class _BaseCarveLexer(RegexLexer, metaclass=_ScanMeta):
             # Keep short forms together and allow adjacent angle brackets.
             (r'<=>', Text),
             (r'<(?:-{2,3}|={2,3})>|<-{2,3}(?!-)|<={2,3}(?!=)|(?<!-)-{2,3}>|(?<![=])={2,3}>', Operator),
-            # Leave a following arrow shaft available to the arrow rule.
-            (r'(?:!=|<=|>=)(?![=>])', Operator.Comparison),
             (r'(?<!-)---(?!-)|(?<!-)--(?!-)', Punctuation),
             (r'\.\.\.', Punctuation),
             # `(tm) +-` render fixed characters, the same kind of thing the
