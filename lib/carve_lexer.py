@@ -288,3 +288,32 @@ class CarveLexer(old._BaseCarveLexer):
     filenames = ['*.crv']
     mimetypes = ['text/x-carve']
     tokens = rules
+
+    def _iter_tokens(self, text, stack):
+        """Apply C2-I-117 within text, including styled text, between inline elements."""
+        tokens = super()._iter_tokens(text, stack)
+        if '!=' in text or '<=' in text or '>=' in text:
+            return self._comparisons(text, tokens)
+        return tokens
+
+    def _comparisons(self, text, tokens):
+        previous = pending = None
+        for index, token, value in tokens:
+            if pending is not None:
+                # A link, image or literal opener starts a separate element.
+                opener = token in (Punctuation, String.Other) or (token is Operator and value == '!')
+                kind = Text if value.startswith(('<', '!')) and not opener else Operator
+                yield pending[0], kind, pending[1]
+                previous = kind
+                pending = None
+            if token is Operator.Comparison:
+                boundary = previous in (Operator, Punctuation, String.Escape)
+                if index and text[index - 1] in '<>=!' and not boundary:
+                    token = Text
+                else:
+                    pending = index, value
+                    continue
+            yield index, token, value
+            previous = token
+        if pending is not None:
+            yield pending[0], Operator, pending[1]

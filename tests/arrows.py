@@ -37,3 +37,8 @@ for source, expected in (
 
 separator = "=" * 80
 assert [s for _, _, s in CarveLexer().get_tokens_unprocessed(separator)] == [separator]
+
+for source in ("a *!=!=* b", "= x >>= z", "[!=!=](url)", "!=!missing"):
+    assert not any(kind in Operator for kind, _ in lex(source, CarveLexer())), source
+for source in ("a !=![alt](image.png)", "a !=!`code`", "a !=![alt][ref]"):
+    assert (Operator, "!=") in list(lex(source, CarveLexer())), source
