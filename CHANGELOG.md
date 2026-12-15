@@ -17,7 +17,7 @@ Built on carve 0.2.2, carve-pdf now exports script-free HTML and lets you set re
 ### Improvements
 
 - Export script-free HTML with `--html --static`, or use `--html --static=images` to embed formulas and diagrams as PNGs for PHP PDF engines (#92).
-- Install the pinned JavaScript and PHP engines with `make deps`. Run `make check` to spot version mismatches or pass `--probe` to either renderer to see its engine version (#91).
+- Install the pinned JavaScript and PHP engines with `make deps`. Use `make check` to spot version mismatches (#91).
 - Set `SOURCE_DATE_EPOCH` to give repeated PDF builds the same creation and modification dates (#90).
 
 **Full Changelog**: https://github.com/markup-carve/carve-pdf/compare/0.2.1...0.2.2
