@@ -6,11 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-15
+
+Built on carve 0.2.2, carve-pdf now exports script-free HTML and lets you set reproducible PDF dates (#93).
+
+### Fixes
+
+- Keep compound comparisons such as `!==` as plain text in highlighted Carve snippets, including inside headings and emphasis (#93).
+
 ### Improvements
 
-- Add `--html --static` for script-free vector HTML and `--static=images` for PHP PDF engines, with formulas and diagrams captured as PNG images.
-- `make deps` installs the engine versions `engine-pins.json` names into `_deps/`, and `make check` warns when a backend loads a different engine version. `render.php --probe` and `render.mjs --probe` print the engine version.
-- `SOURCE_DATE_EPOCH` sets the PDF's creation and modification dates, so two builds of the same document with the same Chrome are identical.
+- Export script-free HTML with `--html --static`, or use `--html --static=images` to embed formulas and diagrams as PNGs for PHP PDF engines (#92).
+- Install the pinned JavaScript and PHP engines with `make deps`. Run `make check` to spot version mismatches or pass `--probe` to either renderer to see its engine version (#91).
+- Set `SOURCE_DATE_EPOCH` to give repeated PDF builds the same creation and modification dates (#90).
+
+**Full Changelog**: https://github.com/markup-carve/carve-pdf/compare/0.2.1...0.2.2
 
 ## [0.2.1] - 2026-12-12
 
