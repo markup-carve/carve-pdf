@@ -1096,7 +1096,7 @@ _LINK_ATTRS = r'(' + _LABEL + r')(?=' + _ATTRS + r')'
 #: is one that keeps the paragraph open.
 _LINE_LABEL = _label(inner=r'[^\[\]\\\n]|\\.|\n(?![ \t]*(?:\n|\Z|[#>|]|`{3}|~{3}|[-*+:] |\d+[.)] ))')
 _CROSS_LINE_REF = r'!?(?!' + _LABEL + _LABEL + r')' + _LINE_LABEL + _LINE_LABEL
-_CROSS_REFERENCE = r'(</)(#[^> \r\n]+)(>)'
+_CROSS_REFERENCE = _Scan(r'(</)(?=#)', r'(#[^> \r\n]+)(>)', r'[> ]', stop=True)
 #: An autolink body (06-inline-links-images.ebnf): a URL of `url_char`s, which
 #: excludes `"`, `\`, a backtick, `{`, `}`, `|`, `^`, controls and format
 #: characters, or an email address that ends in a dot and letters.
@@ -1294,7 +1294,7 @@ def _tight_labels():
             (_IMAGE.compile(re.M), plain(_IMAGE_REF)),
             (_FOOTNOTE_REF.compile(re.M), _CITATION.compile(re.M), _LINK.compile(re.M),
              plain(_LINK_REF), plain(_LINK_ATTRS)),
-            (plain(_CROSS_REFERENCE), _AUTOLINK.compile(re.M)),
+            (_CROSS_REFERENCE.compile(re.M), _AUTOLINK.compile(re.M)),
         )
     return _TIGHT_LABELS
 
