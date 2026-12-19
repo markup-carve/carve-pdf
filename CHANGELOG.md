@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-19
+
+Built on carve 0.2.3, carve-pdf now renders attributes written on code fence and div openers (#97).
+
+### Improvements
+
+- Pin carve-js and carve-php 0.2.3 for `make deps`, `make check` and CI. Attributes after a fence language or div name, such as `` ``` js {.x} `` or `::: note {.x}`, now reach the HTML and PDF output (#97).
+
+**Full Changelog**: https://github.com/markup-carve/carve-pdf/compare/0.2.2...0.2.3
+
 ## [0.2.2] - 2026-12-15
 
 Built on carve 0.2.2, carve-pdf now exports script-free HTML and lets you set reproducible PDF dates (#93).
