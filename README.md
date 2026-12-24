@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/markup-carve/carve-pdf/actions/workflows/ci.yml/badge.svg)](https://github.com/markup-carve/carve-pdf/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/markup-carve/carve-pdf)](https://github.com/markup-carve/carve-pdf/releases/latest)
-[![License](https://img.shields.io/github/license/markup-carve/carve-pdf)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Render Carve documents to paginated PDF through HTML and Chromium. The renderer uses the Carve 0.2 engines (carve-js and carve-php, pinned by release in `engine-pins.json`). See the [Carve documentation](https://markup-carve.github.io/carve/).
 
