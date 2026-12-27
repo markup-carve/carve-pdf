@@ -31,7 +31,7 @@ their own page: [code-blocks.md](code-blocks.md).
 | Wiki links | `:wiki[Page]` with `wikiBase` in frontmatter | yes | yes |
 | PlantUML | ` ```plantuml ` or ` ```puml ` with an explicit jar or server | yes | yes |
 | Smart quotes | typographic quotes; `CARVE_SMART_LOCALE` picks the locale | yes | yes |
-| Table of contents | a `::: toc` marker prints the document's headings as links in `div.toc` | yes, filled by carve-pdf | yes |
+| Table of contents | a `::: toc` marker prints the top-level headings as links in `div.toc`; `{depth=N}` or `{from=X to=Y}` above it limits the levels | yes | yes |
 
 Without its extension a construct renders as the core node it parses as: a
 ` ```mermaid ` fence is a code block and `::: details` a `div`.
