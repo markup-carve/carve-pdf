@@ -405,12 +405,13 @@ for be in "${backends[@]}"; do
   done
 done
 if [[ " ${backends[*]} " == *" js "* ]]; then
-  printf -- '---\nwikiBase: https://e.org/w\n---\n::: toc "Contents"\nSee :wiki[One|World].\n\n```mermaid\na\n```\n:::\n\n= A\n' > "$WORK/toc-body.crv"
+  printf -- '---\nwikiBase: https://e.org/w\n---\n::: toc "Contents"\nSee :wiki[One|World].\n\n```mermaid\na\n```\n:::\n\n= A\n\n= See :wiki[One|World] :index[ABC]\n' > "$WORK/toc-body.crv"
   render js "$WORK/toc-body.crv" "$WORK/toc-body.html"
   has "js toc keeps its title" "$WORK/toc-body.html" '<p class="admonition-title">Contents</p>'
   has "js toc body keeps a wiki link" "$WORK/toc-body.html" '<a href="https://e.org/w/One"'
   has "js toc body keeps a diagram" "$WORK/toc-body.html" '<pre class="mermaid"'
   has "js toc with a body lists the headings" "$WORK/toc-body.html" '<li><a href="#A">A</a></li>'
+  has "js toc entry shows a wiki link as text" "$WORK/toc-body.html" '<li><a href="#See">See World </a></li>'
   mkdir -p "$WORK/distdir"
   printf 'export const VERSION = "0.2.99"; export const render = () => "";\n' > "$WORK/distdir/index.js"
   printf 'export const tabs = () => {};\n' > "$WORK/distdir/extensions.js"
