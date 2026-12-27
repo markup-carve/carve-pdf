@@ -2,44 +2,10 @@
 #
 # crv2pdf - render Carve (.crv) documents to PDF / HTML / Markdown / text.
 #
-#   crv2pdf <input.crv> [output] [--pdf|--html|--md|--txt] [--static[=vector|images]]
-#   crv2pdf a.crv b.crv ...        [--out-dir DIR] [--fmt]     batch
-#   crv2pdf --watch <input.crv> [output] [--fmt]               rebuild on change
-#   crv2pdf --version                                          print the version
-#
-# Includes ({{ path }} directives) expand against the input's directory:
-#   --include-root DIR   containment root to use instead, relative to the cwd
-#   --no-includes        leave directives literal
-# --watch also rebuilds when an included file changes.
-#
-# Resources (PDF): images load from the input's directory (or --include-root)
-# only; anything else is blocked and reported.
-#   --allow-remote       also fetch http(s) images (size- and time-bounded)
-#   --link-base URL      resolve relative links against URL; without it they stay
-#                        relative in --html and print as plain text in a PDF
-#   --plantuml-jar PATH  render PlantUML with a local jar
-#   --plantuml-server URL  send PlantUML source to a server for SVG output
-#
-# Output format (default --pdf):
-#   --pdf   paginated PDF (render -> wrap -> Chrome print)
-#   --html  standalone styled HTML document (render -> wrap)
-#   --html --static  HTML rendered by Chrome with scripts removed
-#   --md    Markdown
-#   --txt   plain text
+# Usage, options and environment variables: show_help below (crv2pdf --help).
 #
 # Pipeline:  render.php / render.mjs (Carve -> HTML) | wrap.py (+ frontmatter + CSS)
 #            | print_cdp.py (Chrome DevTools -> PDF with page numbers).
-#
-# Env:
-#   CARVE_RENDERER      js | php | auto (default auto: js if it resolves an engine, else php)
-#   CARVE_PHP_AUTOLOAD  composer autoloader providing MarkupCarve\Carve (php backend)
-#   CARVE_JS            carve-js checkout, dist dir or dist/index.js (js backend)
-#   CARVE_KATEX         KaTeX dist/ dir for math typesetting (default: autodetect)
-#   CARVE_PLANTUML_JAR / CARVE_PLANTUML_SERVER  explicit PlantUML renderer
-#   CARVE_SMART_LOCALE  smart-quotes locale (default: en)
-#   CARVE_PDF_FOOTER    host footer template with {page}/{pages}; overrides theme
-#                       and document values. Empty disables the footer
-#   CHROME_BIN          Chrome/Chromium binary (default: autodetect)
 set -euo pipefail
 
 # The one place carve-pdf's version is written. `crv2pdf.sh` is the only file
@@ -72,12 +38,89 @@ PLANTUML_SERVER="${CARVE_PLANTUML_SERVER:-}"
 META_FILE=""
 THEME=""
 POS=()
-usage() { echo "usage: crv2pdf <input.crv> [output] [--pdf|--html|--md|--txt] [--static[=vector|images] with --html] [--css FILE]... [--theme NAME|DIR] [--watch] [--out-dir DIR] [--include-root DIR] [--no-includes] [--allow-remote] [--link-base URL] [--plantuml-jar PATH|--plantuml-server URL] [--version]" >&2; exit 2; }
+usage() { echo "usage: crv2pdf <input.crv> [output] [--pdf|--html|--md|--txt] [--static[=vector|images] with --html] [--css FILE]... [--theme NAME|DIR] [--watch] [--out-dir DIR] [--include-root DIR] [--no-includes] [--allow-remote] [--link-base URL] [--plantuml-jar PATH|--plantuml-server URL] [--version] [--help]" >&2; exit 2; }
+show_help() {
+  cat <<'HELP'
+crv2pdf - render Carve (.crv) documents to PDF, HTML, Markdown or plain text
+
+Usage:
+  crv2pdf <input.crv> [output] [options]
+  crv2pdf <a.crv> <b.crv>... [--out-dir DIR] [options]    several inputs
+  crv2pdf --watch <input.crv> [output] [options]          rebuild on change
+
+Without an output name, the result is written next to the input.
+
+Output format:
+  --pdf                  paginated PDF (default)
+  --html                 standalone styled HTML document
+  --md                   Markdown
+  --txt                  plain text
+  --format FORMAT        the same choice by name: pdf, html, md or txt
+  --static[=vector]      with --html: render in Chrome and remove scripts
+  --static=images        the same, with formulas and diagrams as PNG images
+
+Output and watching:
+  --out-dir DIR          write the output files to DIR
+  -w, --watch            rebuild when the input, an include or a style changes
+
+Styling:
+  --css FILE             add a stylesheet (repeatable)
+  --theme NAME|DIR       use a bundled theme or a theme directory
+
+Includes, images and links:
+  --include-root DIR     directory that includes must stay in, also allowed for
+                         images (default: the input's directory)
+  --no-includes          leave {{ path }} directives as written
+  --allow-remote         also fetch http(s) images for PDF and --static output
+  --link-base URL        resolve relative links against URL
+
+PlantUML (off by default):
+  --plantuml-jar PATH    render PlantUML with a local jar
+  --plantuml-server URL  send PlantUML source to a server
+
+Other:
+  -V, --version          print the version
+  -h, --help             print this help
+  --                     treat everything after it as file names
+
+Required tools:
+  Node.js 20+ or PHP 8.2+, with its Carve 0.2 engine
+                         every format
+  python3                --pdf, --html
+  websocket-client (Python package)
+                         --pdf, --html --static
+  Chrome or Chromium     --pdf, --html --static
+
+Optional tools:
+  Pygments (Python package)
+                         highlighted code
+  KaTeX, Mermaid, Chart.js and other npm packages
+                         math, diagrams and charts
+  java                   --plantuml-jar
+  inotifywait            faster --watch
+
+Environment variables:
+  CARVE_RENDERER         js, php or auto (default: auto, which tries js first)
+  CARVE_JS               carve-js checkout, dist directory or dist/index.js
+  CARVE_PHP_AUTOLOAD     Composer autoloader that provides carve-php
+  CARVE_KATEX            KaTeX dist directory
+  CARVE_PLANTUML_JAR     default for --plantuml-jar
+  CARVE_PLANTUML_SERVER  default for --plantuml-server
+  CARVE_SMART_LOCALE     locale for smart quotes (default: en)
+  CARVE_PDF_FOOTER       footer text with {page} and {pages}; empty disables it
+  CHROME_BIN             Chrome or Chromium binary
+  CARVE_CHROME_NO_SANDBOX=1
+                         start Chrome without its sandbox
+
+More: https://github.com/markup-carve/carve-pdf/blob/main/docs/guide.md
+HELP
+}
 need_value() {  # need_value <flag> <remaining args...>
   [ $# -ge 2 ] || { echo "crv2pdf: $1 needs a value" >&2; usage; }
 }
 while [ $# -gt 0 ]; do
   case "$1" in
+    --help|-h) show_help; exit 0 ;;
     --version|-V) echo "crv2pdf $CRV2PDF_VERSION"; exit 0 ;;
     --pdf|--html|--md|--txt) FORMAT="${1#--}" ;;
     --static|--static=vector) STATIC=1 ;;

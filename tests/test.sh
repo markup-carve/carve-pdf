@@ -590,6 +590,27 @@ else
   bad "CHANGELOG.md carries a released version heading"
 fi
 
+echo "== help =="
+# Only what the script itself runs is on PATH: help must work before the tools are installed.
+mkdir "$WORK/help-bin"
+for tool in bash cat dirname readlink; do ln -s "$(command -v "$tool")" "$WORK/help-bin/$tool"; done
+for flag in --help -h; do
+  if PATH="$WORK/help-bin" bash "$HERE/crv2pdf.sh" "$flag" > "$WORK/help" 2>"$WORK/help-err" && [ ! -s "$WORK/help-err" ]; then
+    ok "$flag prints to stdout and exits 0 without the rendering tools"
+  else
+    bad "$flag prints to stdout and exits 0 without the rendering tools"
+  fi
+  has "$flag shows the usage" "$WORK/help" "crv2pdf <input.crv> [output]"
+  has "$flag shows the required tools" "$WORK/help" "Required tools:"
+done
+missing=""
+parser="$(sed -n '/^while \[ \$# -gt 0 \]/,/^done$/p' "$HERE/crv2pdf.sh")"
+options="$(grep -E '^ +--?[a-z]' <<< "$parser" | sed 's/).*//' | grep -oE -- '--?[A-Za-z][a-z-]*' | sort -u)"
+for option in $options; do
+  grep -qE -- "(^|[ ,])$option([][ ,=]|\$)" "$WORK/help" || missing="$missing $option"
+done
+if [ -n "$options" ] && [ -z "$missing" ]; then ok "--help lists every option"; else bad "--help lists every option (missing:$missing)"; fi
+
 # The tag-time gate runs tests/version-gate.sh over a tag name, which only a
 # tag push supplies. Both controls run here so a PR proves the check can go red
 # as well as green; a gate only ever exercised on the happy path is not a gate.
