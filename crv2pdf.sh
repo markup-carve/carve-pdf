@@ -33,7 +33,7 @@
 # Env:
 #   CARVE_RENDERER      js | php | auto (default auto: js if it resolves an engine, else php)
 #   CARVE_PHP_AUTOLOAD  composer autoloader providing MarkupCarve\Carve (php backend)
-#   CARVE_JS            carve-js checkout or dist/index.js (js backend)
+#   CARVE_JS            carve-js checkout, dist dir or dist/index.js (js backend)
 #   CARVE_KATEX         KaTeX dist/ dir for math typesetting (default: autodetect)
 #   CARVE_PLANTUML_JAR / CARVE_PLANTUML_SERVER  explicit PlantUML renderer
 #   CARVE_SMART_LOCALE  smart-quotes locale (default: en)
