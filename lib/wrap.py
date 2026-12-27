@@ -897,7 +897,8 @@ def json_as_code(fragment_html: str, name: str) -> str:
 
     def replace(match):
         found = re.search(r'\sclass="([^"]*)"', match["attrs"])
-        if not found or name not in found.group(1).split():
+        # The renderer writes the type first; an author's class follows it.
+        if not found or found.group(1).split()[:1] != [name]:
             return match.group(0)
         attrs = match["attrs"].replace(' role="img"', "", 1).replace(f' aria-label="{name}"', "", 1)
         code = html.escape(match["json"])
