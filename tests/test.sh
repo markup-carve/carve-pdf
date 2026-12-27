@@ -431,6 +431,38 @@ for be in "${backends[@]}"; do
     has "$be invalid $key warns" "$WORK/meta-dicts.$be.err" "warning: ignoring $key"
   done
 done
+cat > "$WORK/meta-empty.crv" <<'EOF'
+---
+title:
+lang:
+author:
+  - José
+  - 李
+footer:
+---
+
+Body.
+EOF
+cat > "$WORK/meta-quoted.crv" <<'EOF'
+---
+author: ["Li,Wei", 'Smith, Amy', O'Brien, D'Arcy]
+description: Snow & "Rain"
+---
+
+Body.
+EOF
+for be in "${backends[@]}"; do
+  if CARVE_RENDERER="$be" "$HERE/crv2pdf.sh" --html "$WORK/meta-empty.crv" "$WORK/meta-empty.$be.html" > /dev/null 2>&1; then
+    has "$be author on several lines is joined" "$WORK/meta-empty.$be.html" 'By José, 李'
+    has "$be empty title falls back to filename" "$WORK/meta-empty.$be.html" '<title>meta-empty</title>'
+    has "$be empty lang falls back to English" "$WORK/meta-empty.$be.html" '<html lang="en">'
+    hasnt "$be empty footer disables page numbers" "$WORK/meta-empty.$be.html" 'counter(page)'
+    hasnt "$be no description, no meta element" "$WORK/meta-empty.$be.html" 'name="description"'
+  else bad "$be empty frontmatter values render"; fi
+  CARVE_RENDERER="$be" "$HERE/crv2pdf.sh" --html "$WORK/meta-quoted.crv" "$WORK/meta-quoted.$be.html" > /dev/null 2>&1
+  has "$be commas inside quotes stay in the item" "$WORK/meta-quoted.$be.html" "By Li,Wei, Smith, Amy, O&#x27;Brien, D&#x27;Arcy"
+  has "$be description is escaped metadata" "$WORK/meta-quoted.$be.html" '<meta name="description" content="Snow &amp; &quot;Rain&quot;">'
+done
 mkdir -p "$WORK/one" "$WORK/two" "$WORK/outputs" "$WORK/names/sub"
 printf 'Body.\n' > "$WORK/one/same.crv"
 printf 'Body.\n' > "$WORK/two/same.crv"

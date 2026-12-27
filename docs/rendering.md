@@ -105,7 +105,8 @@ code block and warns. `CARVE_D2` has no supported value.
 ## Metadata and output names
 
 A leading frontmatter block supplies the title, byline, kicker, description and
-footer. A frontmatter block later in the document does not set PDF metadata.
+footer. The description becomes the page's `<meta name="description">`.
+A frontmatter block later in the document does not set PDF metadata.
 Without a frontmatter title, the first heading becomes the document title. If
 there is no heading, the input filename is used. Scalar lists in those fields
 are joined with commas; objects and nested values are ignored with a warning.

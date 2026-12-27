@@ -1124,9 +1124,11 @@ byline = ""
 if byline_bits:
     byline = f'<p class="doc-byline">{" · ".join(byline_bits)}</p>'
 
+description = f'\n<meta name="description" content="{esc(meta["description"])}">' if meta.get("description") else ""
+
 doc = f"""<!doctype html>
-<html lang="{esc(meta.get('lang', 'en'))}"><head><meta charset="utf-8">
-<title>{esc(title)}</title>
+<html lang="{esc(meta.get('lang') or 'en')}"><head><meta charset="utf-8">
+<title>{esc(title)}</title>{description}
 {styles}
 {client_head}
 </head><body class="carve">
