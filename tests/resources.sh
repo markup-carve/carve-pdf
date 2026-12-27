@@ -158,6 +158,11 @@ echo '{}' > "$WORK/set.json"
 python3 "$HERE/lib/wrap.py" --print "$WORK/set.frag" "$WORK/set.json" "$DOC" "$WORK/set.html" >/dev/null 2>&1
 has   "a data: srcset candidate survives intact"  "$WORK/set.html" 'srcset="data:image/png;base64,AA,BB= 1x, file://'
 has   "a relative srcset candidate is rewritten" "$WORK/set.html" '/doc/img/b.png 2x"'
+printf '<p><img src="a%%20b.svg?rev=2&amp;x=1#svgView(viewBox(0,0,9,9))" srcset="a.svg#left 1x, a.svg#right 2x"></p>' > "$WORK/view.frag"
+python3 "$HERE/lib/wrap.py" --print "$WORK/view.frag" "$WORK/set.json" "$DOC" "$WORK/view.html" >/dev/null 2>&1
+has   "an image src keeps its query and fragment" "$WORK/view.html" '/doc/a%20b.svg?rev=2&amp;x=1#svgView(viewBox(0,0,9,9))"'
+has   "a srcset candidate keeps its fragment" "$WORK/view.html" '/doc/a.svg#left 1x, file://'
+has   "a later srcset candidate keeps its fragment" "$WORK/view.html" '/doc/a.svg#right 2x"'
 
 echo "== resources: printed PDF =="
 if ! have_chrome; then

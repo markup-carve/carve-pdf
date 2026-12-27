@@ -575,6 +575,31 @@ echo '{"pageBreaks":"h2"}' > "$WORK/flow.json"
 python3 "$LIB/wrap.py" "$WORK/frag.html" "$WORK/flow.json" "$FIX" "$WORK/flow.html" "$HERE/themes/base.css" "$HERE/themes/print.css" 2>/dev/null
 hasnt "a stale pageBreaks key adds no break" "$WORK/flow.html" "h2 { break-before: page"
 
+for theme in base classic/theme; do
+  has "$theme body text uses the document font token" "$HERE/themes/$theme.css" 'font: 13px/1.62 var(--carve-font-body, var(--font-body));'
+done
+
+# Without their libraries, JSON diagrams print as code. A copy outside the repo finds none.
+mkdir -p "$WORK/bare/repo"
+cp -R "$LIB" "$HERE/themes" "$WORK/bare/repo/"
+cat > "$WORK/json.crv" <<'EOF'
+{#sales .wide}
+```chart
+{"type":"bar","data":{"labels":["a<b"]}}
+```
+
+{#v}
+```vega-lite
+{"mark":"bar"}
+```
+EOF
+for be in "${backends[@]}"; do
+  render "$be" "$WORK/json.crv" "$WORK/json.$be.frag"
+  env -u CARVE_CHART -u CARVE_VEGA python3 "$WORK/bare/repo/lib/wrap.py" "$WORK/json.$be.frag" "$WORK/flow.json" "$FIX" "$WORK/json.$be.html" "$HERE/themes/base.css" 2>/dev/null
+  has "$be chart without Chart.js is code" "$WORK/json.$be.html" '<pre id="sales" class="chart wide"><code class="language-chart">{&quot;type&quot;:&quot;bar&quot;,&quot;data&quot;:{&quot;labels&quot;:[&quot;a&lt;b&quot;]}}</code></pre>'
+  has "$be vega-lite with an id is code" "$WORK/json.$be.html" '<pre id="v" class="vega-lite"><code class="language-vega-lite">{&quot;mark&quot;:&quot;bar&quot;}</code></pre>'
+done
+
 # --- make check: the preflight must name every optional dependency ----------
 # A preflight that omits a dependency reports ready and then degrades, which is
 # how Pygments went missing from it. These assertions are what stops the next

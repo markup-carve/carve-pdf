@@ -374,6 +374,17 @@ SRCSET_CANDIDATE = re.compile(r"[\s,]*(?P<url>[^\s,][^\s]*?)(?=,*(?:\s|$))(?P<de
 A_HREF = re.compile(r'<a\b(?P<attrs>[^>]*?)\bhref="(?P<url>[^"]*)"(?P<rest>[^>]*)>')
 
 
+def file_url(url: str) -> str:
+    """A relative URL as a file: URL; an SVG view lives in the query or fragment."""
+    parsed = urlsplit(url)
+    resolved = (base_dir / unquote(parsed.path)).as_uri()
+    if parsed.query:
+        resolved += "?" + parsed.query
+    if parsed.fragment:
+        resolved += "#" + parsed.fragment
+    return resolved
+
+
 def rewrite_images(fragment_html: str) -> str:
     """For printing, point relative images at the source directory.
 
@@ -385,8 +396,7 @@ def rewrite_images(fragment_html: str) -> str:
         url = html.unescape(match.group(2))
         if not _is_relative(url) or url.startswith("/"):
             return match.group(0)
-        target = (base_dir / unquote(urlsplit(url).path)).as_uri()
-        return match.group(1) + html.escape(target, quote=True) + match.group(3)
+        return match.group(1) + html.escape(file_url(url), quote=True) + match.group(3)
 
     def replace_set(match):
         value = html.unescape(match.group(2))
@@ -397,7 +407,7 @@ def rewrite_images(fragment_html: str) -> str:
         for m in SRCSET_CANDIDATE.finditer(value):
             url, descriptor = m.group("url"), m.group("desc") or ""
             if _is_relative(url) and not url.startswith("/"):
-                url = (base_dir / unquote(urlsplit(url).path)).as_uri()
+                url = file_url(url)
             out.append(value[pos:m.start("url")] + url + descriptor)
             pos = m.end("desc") if m.group("desc") is not None else m.end("url")
         out.append(value[pos:])
@@ -881,6 +891,21 @@ def _library(env_name, feature, package, kind):
     return found
 
 
+def json_as_code(fragment_html: str, name: str) -> str:
+    """Show the JSON of each `name` block as code, for a build without its library."""
+    block = re.compile(r'<div\b(?P<attrs>[^>]*)><script type="application/json">(?P<json>.*?)</script></div>', re.S)
+
+    def replace(match):
+        found = re.search(r'\sclass="([^"]*)"', match["attrs"])
+        if not found or name not in found.group(1).split():
+            return match.group(0)
+        attrs = match["attrs"].replace(' role="img"', "", 1).replace(f' aria-label="{name}"', "", 1)
+        code = html.escape(match["json"])
+        return f'<pre{attrs}><code class="language-{name}">{code}</code></pre>'
+
+    return block.sub(replace, fragment_html)
+
+
 KATEX_FONT_SRC = re.compile(r"src:\s*url\(fonts/(?P<name>[^)]+?\.woff2)\)[^;}]*")
 
 
@@ -962,6 +987,8 @@ def client_assets():
                 "el.replaceChildren(cv);if(window.Chart)new Chart(cv.getContext('2d'),cfg);});"
                 "await new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r);});});"
             )
+        else:
+            fragment = json_as_code(fragment, "chart")
 
     if re.search(r'class="[^"]*\bgraphviz\b', fragment):
         src = _library("CARVE_GRAPHVIZ", "graphviz diagrams", "@hpcc-js/wasm-graphviz", "file")
@@ -1073,11 +1100,7 @@ def client_assets():
                 "pre.appendChild(code);el.replaceWith(pre);}}"
             )
         else:
-            fragment = re.sub(
-                r'<div class="vega-lite"[^>]*><script type="application/json">(.*?)</script></div>',
-                lambda m: '<pre><code class="language-vega-lite">' + html.escape(m.group(1)) + '</code></pre>',
-                fragment, flags=re.S,
-            )
+            fragment = json_as_code(fragment, "vega-lite")
 
     if 'language-d2' in fragment:
         sys.stderr.write("wrap.py: d2 left unrendered: @terrastruct/d2 cannot run offline from a file: page under Chrome; $CARVE_D2 is unsupported\n")
