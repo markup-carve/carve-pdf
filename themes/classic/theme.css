@@ -33,7 +33,7 @@
 * { box-sizing: border-box; }
 
 body {
-  font: 13px/1.62 var(--font-body);
+  font: 13px/1.62 var(--carve-font-body, var(--font-body));
   color: var(--ink);
   margin: 0;
 }
