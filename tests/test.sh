@@ -310,7 +310,7 @@ else
   echo "  skip - old carve-php rows: every carve-php 0.2 engine has includes"
 fi
 if [ -n "${CARVE_JS:-}" ] && [[ " ${backends[*]} " == *" js "* ]]; then
-  if [ -d "$CARVE_JS" ]; then jsdist="$CARVE_JS/dist"; else jsdist="$(dirname "$CARVE_JS")"; fi
+  if [ -d "$CARVE_JS/dist" ]; then jsdist="$CARVE_JS/dist"; elif [ -d "$CARVE_JS" ]; then jsdist="$CARVE_JS"; else jsdist="$(dirname "$CARVE_JS")"; fi
   mkdir -p "$WORK/oldjs"
   for f in "$jsdist"/*; do [ "$(basename "$f")" = node.js ] || ln -s "$f" "$WORK/oldjs/"; done
   old_js() { CARVE_JS="$WORK/oldjs/index.js" node "$LIB/render.mjs" "$@"; }
@@ -394,6 +394,7 @@ for be in "${backends[@]}"; do
   hasnt "$be toc leaves out a quoted heading" "$toc" 'href="#Aside"'
   [ "$(grep -c 'href="#https-example-org"' "$toc")" -eq 2 ] && [ "$(grep -c 'href="#Cost"' "$toc")" -eq 1 ] && ok "$be toc depth limits the levels" || bad "$be toc depth limits the levels"
   render "$be" "$WORK/toc-many.crv" "$WORK/toc-many.$be.html"
+  has "$be repeated toc renders" "$WORK/toc-many.$be.html" '<li><a href="#Chapter-199">Chapter 199</a></li>'
   [ "$(wc -c < "$WORK/toc-many.$be.html")" -lt 1000000 ] && ok "$be repeated toc stays within the output budget" || bad "$be repeated toc stays within the output budget"
   for eol in lf crlf; do
     case "$be" in
@@ -404,6 +405,12 @@ for be in "${backends[@]}"; do
   done
 done
 if [[ " ${backends[*]} " == *" js "* ]]; then
+  printf -- '---\nwikiBase: https://e.org/w\n---\n::: toc "Contents"\nSee :wiki[One|World].\n\n```mermaid\na\n```\n:::\n\n= A\n' > "$WORK/toc-body.crv"
+  render js "$WORK/toc-body.crv" "$WORK/toc-body.html"
+  has "js toc keeps its title" "$WORK/toc-body.html" '<p class="admonition-title">Contents</p>'
+  has "js toc body keeps a wiki link" "$WORK/toc-body.html" '<a href="https://e.org/w/One"'
+  has "js toc body keeps a diagram" "$WORK/toc-body.html" '<pre class="mermaid"'
+  has "js toc with a body lists the headings" "$WORK/toc-body.html" '<li><a href="#A">A</a></li>'
   mkdir -p "$WORK/distdir"
   printf 'export const VERSION = "0.2.99"; export const render = () => "";\n' > "$WORK/distdir/index.js"
   printf 'export const tabs = () => {};\n' > "$WORK/distdir/extensions.js"
