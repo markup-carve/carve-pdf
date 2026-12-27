@@ -11,6 +11,7 @@ The expression is read from a file and evaluated with `awaitPromise`, so it may
 be a promise. Its value is printed as JSON on stdout. A thrown expression exits
 non-zero with the message on stderr.
 """
+import atexit
 import json
 import os
 import shutil
@@ -153,6 +154,7 @@ SANDBOX = ["--no-sandbox"] if (hasattr(os, "geteuid") and os.geteuid() == 0) \
 
 port = free_port()
 profile = tempfile.mkdtemp(prefix="carve-pdf-probe-")
+atexit.register(shutil.rmtree, profile, ignore_errors=True)
 chrome = subprocess.Popen(
     [
         find_chrome(), "--headless=new", "--disable-gpu", *SANDBOX,
@@ -230,4 +232,3 @@ finally:
         chrome.wait(timeout=5)
     except Exception:
         chrome.kill()
-    shutil.rmtree(profile, ignore_errors=True)

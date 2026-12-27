@@ -232,6 +232,7 @@ build_one() {  # build_one <input.crv> <output>
   if [ ! -r "$in" ]; then echo "crv2pdf: cannot read input: $in" >&2; return 1; fi
   if [ ! -d "$(dirname "$out")" ]; then echo "crv2pdf: output directory does not exist: $(dirname "$out")" >&2; return 1; fi
   if [ -d "$out" ]; then echo "crv2pdf: output path is a directory: $out" >&2; return 1; fi
+  if [ "$in" -ef "$out" ]; then echo "crv2pdf: output would overwrite the input: $out (name another output file)" >&2; return 1; fi
 
   # Every step returns explicitly: batch mode calls this as `build_one ... || rc=1`,
   # and a function called in an `||` list runs with `set -e` switched off.

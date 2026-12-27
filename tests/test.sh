@@ -481,6 +481,43 @@ python3 -c 'from pathlib import Path; import sys; Path(sys.argv[1]).unlink()' "$
 (cd "$WORK/names/sub" && "$HERE/crv2pdf.sh" --html ../notes >/dev/null 2>&1)
 [ -e "$WORK/names/notes.html" ] && [ ! -e "$WORK/names/sub/..html" ] && ok "extensionless ../notes keeps its basename" || bad "extensionless ../notes keeps its basename"
 
+# The source must survive an output path that names it, whatever the spelling.
+guard="$WORK/guard"; mkdir -p "$guard/other"
+for ext in md txt html; do
+  printf 'A "quoted" word.\n' > "$guard/doc.$ext"
+  if (cd "$guard" && "$HERE/crv2pdf.sh" --"$ext" "doc.$ext") > "$guard/log" 2>&1; then
+    bad "--$ext on a .$ext input is refused"
+  else ok "--$ext on a .$ext input is refused"; fi
+  [ "$(cat "$guard/doc.$ext")" = 'A "quoted" word.' ] && ok "--$ext keeps the .$ext source" || bad "--$ext keeps the .$ext source"
+done
+has "the refusal names the file" "$guard/log" "crv2pdf: output would overwrite the input: ./doc.html"
+ln -s ../doc.md "$guard/other/link.txt"
+if "$HERE/crv2pdf.sh" --txt "$guard/doc.md" "$guard/other/link.txt" > /dev/null 2>&1; then
+  bad "an output symlink to the input is refused"
+else ok "an output symlink to the input is refused"; fi
+"$HERE/crv2pdf.sh" --md --out-dir "$guard" "$guard/doc.md" "$WORK/one/same.crv" > /dev/null 2>&1
+rc=$?
+[ "$rc" -eq 1 ] && [ -s "$guard/same.md" ] && ok "a refused batch input fails the batch, the rest is built" || bad "a refused batch input fails the batch, the rest is built"
+[ "$(cat "$guard/doc.md")" = 'A "quoted" word.' ] && ok "symlink and batch output keep the source" || bad "symlink and batch output keep the source"
+"$HERE/crv2pdf.sh" --md "$guard/doc.md" "$guard/copy.md" > /dev/null 2>&1 && [ -s "$guard/copy.md" ] && ok "a matching extension with another output works" || bad "a matching extension with another output works"
+
+# A browser that is missing or cannot start leaves no temporary profile.
+if python3 -c 'import websocket' 2>/dev/null; then
+  py="$(command -v python3)"
+  mkdir -p "$WORK/nochrome" "$WORK/profiles"
+  printf '\177ELF' > "$WORK/nochrome/broken"; chmod +x "$WORK/nochrome/broken"
+  printf '<p>x</p>' > "$WORK/nochrome/in.html"; printf '1' > "$WORK/nochrome/e.js"
+  for chrome in missing broken; do
+    for script in "print_cdp.py|$WORK/nochrome/out.pdf" "probe_cdp.py|$WORK/nochrome/e.js"; do
+      if TMPDIR="$WORK/profiles" PATH="$WORK/nochrome" CHROME_BIN="$chrome" "$py" "$LIB/${script%%|*}" "$WORK/nochrome/in.html" "${script#*|}" > /dev/null 2>&1; then
+        bad "${script%%|*} fails with a $chrome browser"
+      elif [ -n "$(ls -A "$WORK/profiles")" ]; then
+        bad "${script%%|*} leaves no profile with a $chrome browser"
+      else ok "${script%%|*} leaves no profile with a $chrome browser"; fi
+    done
+  done
+fi
+
 # --- version surface ---------------------------------------------------------
 # CRV2PDF_VERSION in crv2pdf.sh is the single source of truth, and the tag is
 # cut from the newest released CHANGELOG heading. Asserting one against the
