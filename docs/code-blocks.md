@@ -9,12 +9,14 @@ request is involved. Without Pygments, fences stay readable but monochrome.
 Any fence name Pygments knows is highlighted. Its
 [lexer list](https://pygments.org/docs/lexers/) is the full set of names and aliases.
 
-carve-pdf bundles two lexers Pygments lacks:
+carve-pdf bundles four lexers of its own:
 
 | Fence | Lexer |
 |---|---|
 | `carve`, `crv` | Carve block and inline syntax |
 | `blade` | Laravel Blade templates |
+| `csv` | Comma-separated values |
+| `tsv` | Tab-separated values |
 
 A few names Pygments lacks, at least in older releases, fall back to the closest
 lexer:
@@ -37,7 +39,7 @@ The fallbacks live in `LEXER_FALLBACKS` in `lib/wrap.py`.
 
 A PHP fence without `<?php` is highlighted as PHP code, not as HTML around it.
 
-A language Pygments does not know at all (`csv`, `typst`) prints unhighlighted but
+A language Pygments does not know at all (`typst`) prints unhighlighted but
 keeps its label.
 
 Some lexers do not cover every construct of their language. Pygments' SCSS lexer

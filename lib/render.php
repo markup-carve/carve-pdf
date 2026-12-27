@@ -176,7 +176,7 @@ $originalSource = $source;
 // Only these two frontmatter keys affect engine extensions. Keep the parser
 // small and independent of optional YAML libraries.
 $front = [];
-if (preg_match('/\A---(?: ?(yaml|json|toml))?[ \t]*\R(.*?)^---[ \t]*$/ms', $originalSource, $fm)) {
+if (preg_match('/\A---(?: ?(yaml|json|toml))?[ \t]*\R(.*?)^---[ \t]*\r?$/ms', $originalSource, $fm)) {
     if (($fm[1] ?? '') === 'json') {
         $front = json_decode($fm[2], true) ?: [];
     } else {

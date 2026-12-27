@@ -244,8 +244,8 @@ engine sanitizer.
 See [rendering.md](rendering.md) for the library paths and fallback behavior.
 
 D2 is unsupported in offline `file://` print pages because Chrome rejects the
-current bundle's worker. Bare URL autolink is unsupported because Carve 0.2
-has no autolink extension. Heading permalinks add no value to print.
+current bundle's worker. A bare URL stays text, as the engine's autolink
+extension is not enabled; write `<https://...>`. Heading permalinks add no value to print.
 
 ## Frontmatter
 
