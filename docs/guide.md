@@ -360,7 +360,8 @@ make uninstall          # remove the symlink
 
 Or symlink by hand: `ln -s "$PWD/crv2pdf.sh" ~/.local/bin/crv2pdf`.
 
-Check which version is on PATH with `crv2pdf --version`.
+Check which version is on PATH with `crv2pdf --version`. `crv2pdf --help` lists the
+options, the tools each output format needs and the main environment variables.
 
 ## Known limitations
 
