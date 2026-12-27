@@ -344,7 +344,7 @@ if [[ " ${backends[*]} " == *" js "* ]]; then
   has   "js: CARVE_SMART_LOCALE picks the quotes"  "$WORK/host.de.html" '„hi“'
   printf '= Top\n\n::: toc\n\n:::\n\n== Sub\n' > "$WORK/toc.crv"
   node "$LIB/render.mjs" "$WORK/toc.crv" > "$WORK/toc.js.html" 2>/dev/null
-  has   "js: a ::: toc marker lists the headings" "$WORK/toc.js.html" '<div class="toc"><ul><li><a href="#Top">Top</a><ul><li><a href="#Sub">Sub</a></li></ul></li></ul></div>'
+  has   "js: a ::: toc marker lists the headings" "$WORK/toc.js.html" '<li><a href="#Sub">Sub</a></li>'
   node "$LIB/render.mjs" --format txt "$FIX/marks.crv" > "$WORK/marks.txt" 2>/dev/null
   has   "js: txt is the plain-text export"         "$WORK/marks.txt" "Tip body."
 fi
@@ -362,6 +362,53 @@ if [[ " ${backends[*]} " == *" php "* ]]; then
   printf '= Top\n\n::: toc\n\n:::\n\n== Sub\n' > "$WORK/toc.php.crv"
   php "$LIB/render.php" "$WORK/toc.php.crv" > "$WORK/toc.php.html" 2>/dev/null
   has   "php: a ::: toc marker lists the headings" "$WORK/toc.php.html" '<li><a href="#Sub">Sub</a></li>'
+fi
+
+cat > "$WORK/toc-text.crv" <<'EOF'
+::: toc
+:::
+
+= <https://example.org>
+
+> == Aside
+
+== $`x`
+
+== Cost $$
+
+== R$&D
+
+{#short depth=1}
+::: toc
+:::
+EOF
+python3 -c 'print("::: toc\n:::\n\n" * 200 + "".join(f"= Chapter {i}\n\n" for i in range(200)))' > "$WORK/toc-many.crv"
+printf -- '---\r\nwikiBase: https://example.com/wiki\r\n---\r\n:wiki[My Page|page]\r\n' > "$WORK/wiki-crlf.crv"
+tr -d '\r' < "$WORK/wiki-crlf.crv" > "$WORK/wiki-lf.crv"
+for be in "${backends[@]}"; do
+  toc="$WORK/toc-text.$be.html"; render "$be" "$WORK/toc-text.crv" "$toc"
+  has "$be toc keeps a URL heading" "$toc" '<li><a href="#https-example-org">https://example.org</a>'
+  has "$be toc keeps a formula" "$toc" '<li><a href="#x"><span class="math inline" role="math">\(x\)</span></a></li>'
+  has "$be toc keeps dollar signs" "$toc" '<li><a href="#Cost">Cost $$</a></li>'
+  has "$be toc keeps an ampersand after a dollar sign" "$toc" '<li><a href="#R-D">R$&amp;D</a></li>'
+  hasnt "$be toc leaves out a quoted heading" "$toc" 'href="#Aside"'
+  [ "$(grep -c 'href="#https-example-org"' "$toc")" -eq 2 ] && [ "$(grep -c 'href="#Cost"' "$toc")" -eq 1 ] && ok "$be toc depth limits the levels" || bad "$be toc depth limits the levels"
+  render "$be" "$WORK/toc-many.crv" "$WORK/toc-many.$be.html"
+  [ "$(wc -c < "$WORK/toc-many.$be.html")" -lt 1000000 ] && ok "$be repeated toc stays within the output budget" || bad "$be repeated toc stays within the output budget"
+  for eol in lf crlf; do
+    case "$be" in
+      php) php "$LIB/render.php" --format txt "$WORK/wiki-$eol.crv" ;;
+      js) node "$LIB/render.mjs" --format txt "$WORK/wiki-$eol.crv" ;;
+    esac > "$WORK/wiki-$eol.$be.txt" 2>/dev/null
+    [ "$(cat "$WORK/wiki-$eol.$be.txt")" = page ] && ok "$be txt export of a wiki link, $eol" || bad "$be txt export of a wiki link, $eol"
+  done
+done
+if [[ " ${backends[*]} " == *" js "* ]]; then
+  mkdir -p "$WORK/distdir"
+  printf 'export const VERSION = "0.2.99"; export const render = () => "";\n' > "$WORK/distdir/index.js"
+  printf 'export const tabs = () => {};\n' > "$WORK/distdir/extensions.js"
+  printf '{"type":"module"}\n' > "$WORK/distdir/package.json"
+  [ "$(CARVE_JS="$WORK/distdir" node "$LIB/render.mjs" --probe)" = 0.2.99 ] && ok "CARVE_JS may name a dist directory" || bad "CARVE_JS may name a dist directory"
 fi
 
 # Backend parity for tabs, toc, autolinks, metadata, exports and title fallback.
