@@ -29,6 +29,7 @@ modification dates, so two runs over the same input are identical.
 The PDF carries a heading outline (bookmarks). --author sets the PDF's Author
 entry, which Chrome has no way to take from the page.
 """
+import atexit
 import base64
 import html
 import ipaddress
@@ -500,6 +501,7 @@ def chrome_flags() -> list:
 
 port = free_port()
 profile = tempfile.mkdtemp(prefix="carve-pdf-cdp-")
+atexit.register(shutil.rmtree, profile, ignore_errors=True)
 BROWSER = find_chrome()
 USE_CSS_MARGINS = CSS_MARGINS and not SNAPSHOT and supports_margin_boxes(BROWSER)
 chrome = subprocess.Popen(
@@ -812,4 +814,3 @@ finally:
         chrome.wait(timeout=5)
     except Exception:
         chrome.kill()
-    shutil.rmtree(profile, ignore_errors=True)
