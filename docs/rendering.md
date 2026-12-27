@@ -15,7 +15,7 @@ their own page: [code-blocks.md](code-blocks.md).
 | Code group | tabbed code blocks with their own labels | yes | yes |
 | List table | a table written as nested lists | yes | yes |
 | External links | HTTP(S) links, including `<https://...>` autolinks, get `rel="nofollow noopener"` and `target="_blank"` | yes, as a document transform | yes |
-| Math | `$`...`$` inline (core), `$$`...`$$` block math and ` ```math ` fences | yes | yes |
+| Math | `` $`x` `` inline and `` $$`x` `` display math (core) and ` ```math ` fences | yes | yes |
 | Code callouts | `<1>` markers in a fence become numbered badges, bound to a `<1> text` list below it | yes | yes |
 | Mermaid | ` ```mermaid ` diagrams | yes | yes |
 | Chart | ` ```chart ` blocks | yes | yes |
@@ -48,7 +48,8 @@ Heading numbers require `headingNumbers: true` or a mapping with `minLevel: N`
 (1 through 6). Wiki links require `wikiBase` set to an absolute HTTP(S) URL without a query
 or fragment; invalid values warn and leave the text fallback. Neither is enabled by default.
 
-Bare URL autolink is unsupported because Carve 0.2 has no autolink extension.
+The engine's autolink extension is not enabled: a bare URL stays text, and
+`<https://...>` makes it a link.
 Heading permalinks add no value to print and are disabled. Inline `[...]{.fn}`
 footnotes as endnotes are unavailable.
 
