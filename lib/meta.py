@@ -25,6 +25,8 @@ if len(sys.argv) not in (2, 3):
 
 OPENER = re.compile(r"\A---(?: ?(?P<fmt>[A-Za-z0-9]+))?[ \t]*(?:\r?\n|\Z)")
 CLOSER = re.compile(r"^---[ \t]*$", re.MULTILINE)
+# A quote opens a quoted item only at its start, so an apostrophe inside a name does not.
+LIST_ITEM = re.compile(r"""\s*(?:"[^"]*"|'[^']*')\s*(?=,|$)|[^,]+""")
 
 
 def find_block(src: str):
@@ -47,13 +49,13 @@ def engine_block(path: str):
 def scalar(val: str):
     """Unquote and drop a trailing comment from one value."""
     val = val.strip()
-    if val[:1] in "\"'":
+    if val and val[0] in "\"'":
         close = val.find(val[0], 1)
         if close != -1 and (close == len(val) - 1 or re.match(r"\s+#", val[close + 1:])):
             return val[1:close]
     val = re.sub(r"(^|\s+)#.*$", "", val).strip()
     if val.startswith("[") and val.endswith("]"):
-        return [scalar(s) for s in val[1:-1].split(",") if s.strip()]
+        return [scalar(s) for s in LIST_ITEM.findall(val[1:-1]) if s.strip()]
     return val
 
 
