@@ -590,6 +590,18 @@ else
   bad "CHANGELOG.md carries a released version heading"
 fi
 
+echo "== watch with a second .crv =="
+watch="$WORK/watch-second"
+mkdir "$watch"
+printf 'First.\n' > "$watch/a.crv"
+printf 'Second.\n' > "$watch/b.crv"
+rc=0
+# Python, not `timeout`: macOS has no such command, and an accepted watch never ends.
+python3 -c 'import subprocess, sys; sys.exit(subprocess.run(sys.argv[1:], timeout=20).returncode)' \
+  "$HERE/crv2pdf.sh" --md --watch "$watch/a.crv" "$watch/b.crv" > "$watch/log" 2>&1 || rc=$?
+if [ "$rc" = 2 ]; then ok "--watch refuses a second .crv"; else bad "--watch refuses a second .crv (exit $rc)"; fi
+if [ "$(cat "$watch/b.crv")" = 'Second.' ]; then ok "the second .crv is untouched"; else bad "the second .crv is untouched"; fi
+
 echo "== help =="
 # Only what the script itself runs is on PATH: help must work before the tools are installed.
 mkdir "$WORK/help-bin"
