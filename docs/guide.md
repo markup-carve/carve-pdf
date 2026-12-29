@@ -45,6 +45,7 @@ same basename are rejected before rendering when `--out-dir` is set.
 `inotifywait` when available (event-driven), else a 1s mtime poll - no extra deps.
 It also rebuilds when a file the document includes changes. An include that did not
 resolve is not watched, so creating the missing file needs a save of the input.
+It takes one input; a second `.crv` name is refused.
 
 **Includes.** `{{ path }}` directives expand before rendering, in every output format.
 Paths resolve against the file that writes them, and nothing outside the containment

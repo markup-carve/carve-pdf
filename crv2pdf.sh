@@ -104,6 +104,8 @@ Environment variables:
   CARVE_JS               carve-js checkout, dist directory or dist/index.js
   CARVE_PHP_AUTOLOAD     Composer autoloader that provides carve-php
   CARVE_KATEX            KaTeX dist directory
+  CARVE_MERMAID          full path of mermaid.min.js, for diagrams
+  CARVE_CHART            full path of chart.umd.js, for charts
   CARVE_PLANTUML_JAR     default for --plantuml-jar
   CARVE_PLANTUML_SERVER  default for --plantuml-server
   CARVE_SMART_LOCALE     locale for smart quotes (default: en)
@@ -381,6 +383,8 @@ out_for() {  # out_for <input> -> derived output path
 # --- watch mode -------------------------------------------------------------
 if [ "$WATCH" = "1" ]; then
   [ ${#POS[@]} -le 2 ] || { echo "crv2pdf: --watch takes one input (and an optional output)" >&2; exit 2; }
+  # Without --watch, a second .crv is another input; here it would be overwritten.
+  case "${POS[1]:-}" in *.crv) echo "crv2pdf: --watch takes one input, and the output cannot be a .crv file: ${POS[1]}" >&2; exit 2 ;; esac
   IN="${POS[0]}"
   OUT="$(out_for "$IN")"; [ -n "$OUT_DIR" ] || OUT="${POS[1]:-$OUT}"
   build_one "$IN" "$OUT" || exit 1
