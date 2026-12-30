@@ -1,6 +1,6 @@
 # Examples
 
-Carve source (`.crv`) with the rendered PDF next to each one. Regenerate one, or all:
+Carve source (`.crv`), with the rendered PDF next to all but `extensions.crv`. Regenerate one, or all:
 
 ```sh
 ./crv2pdf.sh examples/01-spec.crv          # -> examples/01-spec.pdf
@@ -13,6 +13,7 @@ Carve source (`.crv`) with the rendered PDF next to each one. Regenerate one, or
 | [`01-spec.crv`](01-spec.crv) | `01-spec.pdf` | Structural constructs: headings, nested / ordered / task lists, a table with a header row, definition list, block quote with attribution, fenced code, thematic break. |
 | [`02-showcase.crv`](02-showcase.crv) | `02-showcase.pdf` | Every inline decoration (bold, italic, underline, strikethrough, highlight, super/subscript), a captioned image, critic markup, an admonition, and a table with **row and column spans**. |
 | [`03-math-diagrams.crv`](03-math-diagrams.crv) | `03-math-diagrams.pdf` | **Math, diagrams and charts**: inline and display math via KaTeX, two Mermaid flowcharts, and a Chart.js chart. |
+| [`extensions.crv`](extensions.crv) | not included | **Extensions**: citations, glossary, index, wiki links, heading numbers, an SVG image fence, and the Graphviz, WaveDrom, ABC, Vega-Lite, PlantUML and D2 fences. |
 
 ## Math, diagrams and charts
 

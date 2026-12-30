@@ -12,7 +12,8 @@ of php/js is present and fails if neither is.
 ```
 
 CI (`.github/workflows/ci.yml`) runs it against both Carve 0.2 engines,
-built from the release tags `engine-pins.json` names. To move a pin, change the tag there.
+built from the release tags `engine-pins.json` names. To move a pin, change the version there;
+`make deps`, CI and the release checks all read that file.
 The corpus job renders 0.2 conformance examples on both backends and fails when
 the output drops words their expected HTML carries:
 
@@ -27,14 +28,15 @@ action in `.github/actions/setup`, which `tag.yml` and `release.yml` use as well
 
 The version lives in two places: `CRV2PDF_VERSION` in `crv2pdf.sh`, which is what
 `crv2pdf --version` prints, and the newest `## [x.y.z]` heading in `CHANGELOG.md`.
-Move both, then tag the commit that carries them.
+Move both in one pull request and merge it.
 
-`.github/workflows/release.yml` checks the version, draft notes, and suite against
-both published 0.2 engines. Its `tag` job waits for approval before creating the
-tag and publishing the draft. `.github/workflows/tag.yml` also checks tags pushed
-outside that workflow.
+Then write the notes as a draft release and start `.github/workflows/release.yml`
+with the version. It checks the version, the draft notes, and the suite against the
+published engines that `engine-pins.json` names. Its `tag` job waits for approval,
+creates the tag, and the draft is published. Do not push the tag by hand:
+`.github/workflows/tag.yml` checks such a tag only after it exists.
 
-Rehearse before tagging. The same workflow takes a tag name as a dispatch input and
+Rehearse before a release. `tag.yml` takes a tag name as a dispatch input and
 checks the branch you point it at:
 
 ```bash
