@@ -84,7 +84,7 @@ Other:
   --                     treat everything after it as file names
 
 Required tools:
-  Node.js 20+ or PHP 8.2+, with its Carve 0.2 engine
+  Node.js 20.19+ or PHP 8.2+, with its Carve 0.2 engine
                          every format
   python3                --pdf, --html
   websocket-client (Python package)

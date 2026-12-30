@@ -10,8 +10,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 carve-pdf no longer overwrites your source files by mistake, prints charts, image views and tables of contents correctly, and has a `--help` option.
 
+### Breaking
+
+- The JavaScript renderer needs Node.js 20.19 or later, and the PHP renderer needs the `ctype` and `mbstring` extensions. Update them, then run `make deps` (#107).
+- One document expands at most 1,000 includes. Any further directive prints as written, with a warning. Split larger documents (#107).
+
 ### Fixes
 
+- Print the closing quote of `"Note:"` as a closing quote, not an opening one (#107).
+- Number `::: steps` from the start number of their list instead of from 1 (#107).
+- Keep table captions in `--txt` output, and write `--md` footnote labels without spaces so that other Markdown tools resolve them (#107).
+- Update `parse5` in the JavaScript engine for GHSA-wp8c-jm64-5g84 (#107).
 - Stop before rendering when the output file is the input, as in `crv2pdf --md README.md`. The source used to be replaced with the rendered text (#99).
 - Refuse a second `.crv` file with `--watch`. It was taken as the output name and overwritten (#105).
 - Remove the temporary browser profile when Chrome is missing or does not start (#99).
@@ -27,6 +36,7 @@ carve-pdf no longer overwrites your source files by mistake, prints charts, imag
 
 - `crv2pdf --help` and `-h` print the usage, every option, the tools each output format needs and the main environment variables (#104, #105).
 - The docs show the right syntax for math, and say how bare URLs and `csv` fences print (#102).
+- The pinned engines are carve-js and carve-php 0.2.4, and the bundled theme matches carve-css 0.2.3 (#107).
 
 **Full Changelog**: https://github.com/markup-carve/carve-pdf/compare/0.2.3...0.2.4
 
