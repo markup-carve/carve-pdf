@@ -23,7 +23,7 @@ crv2pdf post.crv --theme classic
 crv2pdf post.crv --theme ./my-theme
 ```
 
-Output format defaults to `--pdf`. `--html` emits a self-contained styled document
+Output format defaults to `--pdf`; `--format FORMAT` makes the same choice by name. `--html` emits a self-contained styled document
 (CSS inlined); `--md` / `--txt` use the engine's Markdown and plain-text exports (either backend).
 Add `--static` (or `--static=vector`) to `--html` for browsers, email, and e-books.
 Chrome renders math and diagrams, replaces chart canvases with PNG images, and

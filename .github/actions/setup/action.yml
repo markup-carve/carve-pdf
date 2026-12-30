@@ -8,7 +8,7 @@ description: >
 
 inputs:
   engines:
-    description: "`released` (Packagist + npm), `main` (both default branches, built) or `pinned` (the Carve 0.2 release tags engine-pins.json names, built)"
+    description: "`released` (the versions engine-pins.json names, from Packagist and npm), `main` (both default branches, built) or `pinned` (the Carve 0.2 release tags engine-pins.json names, built)"
     default: released
   browser-gates:
     description: Install what the browser gates need (websocket-client, poppler-utils)
@@ -35,8 +35,9 @@ runs:
       shell: bash
       run: |
         mkdir -p _deps/php
+        pin="$(jq -er '."carve-php"' engine-pins.json)"
         composer require --working-dir=_deps/php \
-          "markup-carve/carve-php:0.2.3" --no-interaction --no-progress
+          "markup-carve/carve-php:$pin" --no-interaction --no-progress
         echo "CARVE_PHP_AUTOLOAD=$GITHUB_WORKSPACE/_deps/php/vendor/autoload.php" >> "$GITHUB_ENV"
 
     - name: Set up Node
@@ -57,14 +58,15 @@ runs:
       if: inputs.engines == 'released'
       shell: bash
       run: |
+        pin="$(jq -er '."carve-js"' engine-pins.json)"
         mkdir -p _deps/js
         cd _deps/js
         npm init -y > /dev/null
-        npm install "@markup-carve/carve@0.2.3" --no-audit --no-fund
+        npm install "@markup-carve/carve@$pin" --no-audit --no-fund
         echo "CARVE_JS=$GITHUB_WORKSPACE/_deps/js/node_modules/@markup-carve/carve/dist/index.js" >> "$GITHUB_ENV"
 
-    # The released lane resolves the newest packages on every run; that is its
-    # job. What it resolved is recorded, so a red run can be reproduced exactly.
+    # The engines are pinned, their dependencies are not. What was resolved is
+    # recorded, so a red run can be reproduced exactly.
     - name: Record the resolved engines
       if: inputs.engines == 'released'
       shell: bash
