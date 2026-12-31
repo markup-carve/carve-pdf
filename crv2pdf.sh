@@ -12,7 +12,7 @@ set -euo pipefail
 # `make install` puts on PATH, and the repo has no manifest to hold it instead.
 # tests/test.sh asserts this against the newest released CHANGELOG heading, so
 # a tag cut from the changelog cannot disagree with what --version prints.
-CRV2PDF_VERSION="0.2.3"
+CRV2PDF_VERSION="0.2.4"
 
 # Resolve through symlinks so a `~/.local/bin/crv2pdf` symlink still finds lib/ + themes/.
 SELF="${BASH_SOURCE[0]}"
@@ -84,7 +84,7 @@ Other:
   --                     treat everything after it as file names
 
 Required tools:
-  Node.js 20+ or PHP 8.2+, with its Carve 0.2 engine
+  Node.js 20.19+ or PHP 8.2+, with its Carve 0.2 engine
                          every format
   python3                --pdf, --html
   websocket-client (Python package)

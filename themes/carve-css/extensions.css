@@ -61,7 +61,14 @@
 .carve .tabs > input[type="radio"]:nth-of-type(3):checked ~ .tab-panel:nth-of-type(3),
 .carve .tabs > input[type="radio"]:nth-of-type(4):checked ~ .tab-panel:nth-of-type(4),
 .carve .tabs > input[type="radio"]:nth-of-type(5):checked ~ .tab-panel:nth-of-type(5),
-.carve .tabs > input[type="radio"]:nth-of-type(n + 6):checked ~ .tab-panel {
+.carve .tabs > input[type="radio"]:nth-of-type(6):checked ~ .tab-panel:nth-of-type(6),
+.carve .tabs > input[type="radio"]:nth-of-type(7):checked ~ .tab-panel:nth-of-type(7),
+.carve .tabs > input[type="radio"]:nth-of-type(8):checked ~ .tab-panel:nth-of-type(8),
+.carve .tabs > input[type="radio"]:nth-of-type(9):checked ~ .tab-panel:nth-of-type(9),
+.carve .tabs > input[type="radio"]:nth-of-type(10):checked ~ .tab-panel:nth-of-type(10),
+.carve .tabs > input[type="radio"]:nth-of-type(11):checked ~ .tab-panel:nth-of-type(11),
+.carve .tabs > input[type="radio"]:nth-of-type(12):checked ~ .tab-panel:nth-of-type(12),
+.carve .tabs > input[type="radio"]:nth-of-type(n + 13):checked ~ .tab-panel {
   display: block;
 }
 
@@ -87,6 +94,7 @@
 /* The build-time tabs renderer writes sections and headings without controls. */
 .carve .tabs > .tabs-panel {
   flex: 1 0 100%;
+  box-sizing: border-box;
   padding: var(--carve-space-3);
   border-block-start: var(--carve-border-width) solid var(--carve-rule);
 }
@@ -135,6 +143,7 @@
 }
 .carve .code-group > pre {
   flex: 1 0 100%;
+  box-sizing: border-box;
   margin: 0;
   border: 0;
   border-block-start: var(--carve-border-width) solid var(--carve-rule);
@@ -471,6 +480,10 @@
 .carve :is(.mermaid, .d2) svg {
   max-width: 100%;
   height: auto;
+}
+/* The caption of a table chart stands above the chart, not below it. */
+.carve .chart-figure > figcaption {
+  margin-block: 0 var(--carve-space-2);
 }
 
 

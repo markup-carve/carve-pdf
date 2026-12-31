@@ -175,7 +175,8 @@
 /* One column on a narrow screen. Columns are a wide-viewport affordance; below
  * this they only shorten the line length. */
 @media (width < 40rem) {
-  .carve .columns {
+  .carve .columns,
+  .carve .columns:is([data-columns="3"], [data-columns="4"]) {
     column-count: 1;
   }
 }
@@ -256,7 +257,8 @@
 .carve .gallery > figure > :is(img, video) {
   inline-size: 100%;
   /* Uniform tiles: without this a gallery is a ragged wall of source aspect
-   * ratios. `data-ratio` retunes it per instance. */
+   * ratios. `--carve-gallery-ratio` retunes it, per instance with
+   * `{style="--carve-gallery-ratio: 1 / 1"}` above the block. */
   aspect-ratio: var(--carve-gallery-ratio, 4 / 3);
   object-fit: cover;
   border-radius: var(--carve-radius);
@@ -269,21 +271,20 @@
 /* --- Steps --------------------------------------------------------------- */
 
 /*
- * `::: steps` over an ordered list. The numbers come from a CSS counter rather
- * than the list marker, so they can be a shape the marker cannot be while the
- * document still says "ordered list".
+ * `::: steps` over an ordered list. The numbers come from the built-in
+ * `list-item` counter rather than the list marker, so they can be a shape the
+ * marker cannot be and still follow the number the list starts at. Do not set
+ * `counter-reset` on the list: Firefox then ignores its `start`.
  */
 .carve .steps {
   margin-block-end: var(--carve-space-4);
 }
 .carve .steps > ol {
   list-style: none;
-  counter-reset: carve-step;
   margin: 0;
   padding: 0;
 }
 .carve .steps > ol > li {
-  counter-increment: carve-step;
   position: relative;
   /* The marker is out of flow, so the text has to clear its full width AND
    * leave a gutter after it. Deriving the padding from the same property that
@@ -295,7 +296,7 @@
   padding-block-end: var(--carve-space-4);
 }
 .carve .steps > ol > li::before {
-  content: counter(carve-step);
+  content: counter(list-item);
   position: absolute;
   inset-inline-start: 0;
   inset-block-start: 0;
@@ -458,8 +459,8 @@
 /*
  * Attributes on the line above a table reach the `<table>` element, and
  * attributes on a row's closing pipe reach its `<tr>`. Between them that covers
- * most of what people install a table plugin for. There is no cell-level
- * attribute in Carve, so a row is the finest grain these can address.
+ * most of what people install a table plugin for. A cell can carry
+ * attributes too, but the status classes below target rows only.
  */
 .carve table.striped tbody tr:nth-child(even) {
   background: var(--carve-sunk);

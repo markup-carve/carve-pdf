@@ -6,6 +6,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-31
+
+carve-pdf no longer overwrites your source files by mistake, prints charts, image views and tables of contents correctly, and has a `--help` option.
+
+### Breaking
+
+- The JavaScript renderer needs Node.js 20.19 or later, and the PHP renderer needs the `ctype` and `mbstring` extensions. Update them, then run `make deps` (#107).
+- One document expands at most 1,000 includes. Any further directive prints as written, with a warning. Split larger documents (#107).
+
+### Fixes
+
+- Print the closing quote of `"Note:"` as a closing quote, not an opening one (#107).
+- Number `::: steps` from the start number of their list instead of from 1 (#107).
+- Keep table captions in `--txt` output, and write `--md` footnote labels without spaces so that other Markdown tools resolve them (#107).
+- Update `parse5` in the JavaScript engine for GHSA-wp8c-jm64-5g84 (#107).
+- Stop before rendering when the output file is the input, as in `crv2pdf --md README.md`. The source used to be replaced with the rendered text (#99).
+- Refuse a second `.crv` file with `--watch`. It was taken as the output name and overwritten (#105).
+- Remove the temporary browser profile when Chrome is missing or does not start (#99).
+- Read empty frontmatter values, such as a bare `footer:` or an `author:` key with a list below it, instead of stopping with an error. A comma inside a quoted list item no longer splits the item (#100).
+- Write the frontmatter `description` as the page's description metadata (#100).
+- Use the engine's table of contents in the JavaScript renderer. Entries keep links, formulas and dollar signs, headings inside quotations are left out, and `{depth=N}` and `{from=X to=Y}` work. Many markers in one document no longer make the output grow without a limit (#101).
+- Accept a carve-js `dist` directory in `CARVE_JS`, and read frontmatter with Windows line endings in the PHP Markdown and text exports (#101).
+- Print the JSON of a chart or Vega-Lite block as code when its library is missing, instead of a blank space (#103).
+- Keep the query and fragment of a relative image, so `![Left](views.svg#left)` prints that view and not the whole file (#103).
+- Apply `pdf.font` from the frontmatter to the body text (#103).
+
+### Improvements
+
+- `crv2pdf --help` and `-h` print the usage, every option, the tools each output format needs and the main environment variables (#104, #105).
+- The docs show the right syntax for math, and say how bare URLs and `csv` fences print (#102).
+- The pinned engines are carve-js and carve-php 0.2.4, and the bundled theme matches carve-css 0.2.3 (#107).
+
+**Full Changelog**: https://github.com/markup-carve/carve-pdf/compare/0.2.3...0.2.4
+
 ## [0.2.3] - 2026-12-19
 
 Built on carve 0.2.3, carve-pdf now renders attributes written on code fence and div openers (#97).

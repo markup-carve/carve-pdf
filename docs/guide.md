@@ -56,7 +56,8 @@ root is read: by default that root is the input document's directory.
 - `--no-includes` leaves directives literal.
 
 A directive that cannot be resolved stays in the output as written, and a warning
-naming it goes to stderr. Warnings name files relative to the root. Includes need a
+naming it goes to stderr. Warnings name files relative to the root. One document
+expands at most 1,000 includes; directives past that stay as written. Includes need a
 carve-php or carve-js that ships the include pass; with an older engine the directives
 stay literal and a warning says so.
 
@@ -160,8 +161,8 @@ The Carve -> HTML step is pluggable. `CARVE_RENDERER` selects it (default `auto`
 
 | Backend | Script | Needs | Notes |
 |---------|--------|-------|-------|
-| `js`  | `render.mjs` | Node 20+ and the Carve 0.2 `@markup-carve/carve` package | default |
-| `php` | `render.php` | PHP 8.2+ and a Carve 0.2 `MarkupCarve\Carve` autoloader | same extension set |
+| `js`  | `render.mjs` | Node 20.19+ and the Carve 0.2 `@markup-carve/carve` package | default |
+| `php` | `render.php` | PHP 8.2+ with `ctype` and `mbstring`, and a Carve 0.2 `MarkupCarve\Carve` autoloader | same extension set |
 
 `auto` picks Node when it can actually load the Carve 0.2 package, else PHP, else it
 reports what to install. An interpreter on PATH is not enough, and a Carve 0.1 engine
