@@ -556,6 +556,66 @@ rc=$?
 [ "$(cat "$guard/doc.md")" = 'A "quoted" word.' ] && ok "symlink and batch output keep the source" || bad "symlink and batch output keep the source"
 "$HERE/crv2pdf.sh" --md "$guard/doc.md" "$guard/copy.md" > /dev/null 2>&1 && [ -s "$guard/copy.md" ] && ok "a matching extension with another output works" || bad "a matching extension with another output works"
 
+# No run may replace a Carve source, whatever the first name, the letter case or the link.
+sources="$WORK/sources"; mkdir -p "$sources"
+refuses_source() {  # refuses_source <label> <exit> <file to keep> <named in the message> <args...>
+  local label="$1" want="$2" keep="$3" named="$4" got=0; shift 4
+  printf 'Keep me.\n' > "$sources/$keep"
+  # Python for the time limit: an accepted --watch never ends.
+  (cd "$sources" && python3 -c 'import subprocess, sys; sys.exit(subprocess.run(sys.argv[1:], timeout=60).returncode)' \
+    "$HERE/crv2pdf.sh" "$@") > "$sources/log" 2>&1 || got=$?
+  if [ "$got" = "$want" ] && [ "$(cat "$sources/$keep")" = 'Keep me.' ] && grep -qF -- "$named" "$sources/log"; then ok "$label"
+  else bad "$label (exit $got, $(head -c 200 "$sources/log" | tr '\n' ' '))"; fi
+}
+for name in README.md notes.txt a.carve a.crv; do printf 'Input.\n' > "$sources/$name"; done
+ln -s b.crv "$sources/one-hop.out"
+ln -s one-hop.out "$sources/two-hops.out"
+formats="md txt html"
+python3 -c 'import websocket' 2>/dev/null && formats="$formats pdf"
+for fmt in $formats; do
+  refuses_source "--$fmt README.md b.crv is refused" 1 b.crv "Carve source file: b.crv" "--$fmt" README.md b.crv
+  refuses_source "--$fmt notes.txt b.crv is refused" 1 b.crv "Carve source file: b.crv" "--$fmt" notes.txt b.crv
+  refuses_source "--$fmt a.carve b.carve is refused" 1 b.carve "Carve source file: b.carve" "--$fmt" a.carve b.carve
+  refuses_source "--$fmt a.crv B.CRV is refused" 1 B.CRV "Carve source file: B.CRV" "--$fmt" a.crv B.CRV
+  refuses_source "--$fmt to a symlink to a .crv is refused" 1 b.crv "Carve source file: two-hops.out -> b.crv" "--$fmt" a.crv two-hops.out
+  refuses_source "--$fmt to b.crv/ is refused" 1 b.crv "b.crv/" "--$fmt" README.md b.crv/
+  for second in b.crv B.CRV b.carve two-hops.out; do
+    refuses_source "--$fmt --watch a.crv $second is refused" 2 "${second/two-hops.out/b.crv}" "$second" "--$fmt" --watch a.crv "$second"
+  done
+done
+ln -s b.crv/ "$sources/slash-source.out"
+ln -s README.md/ "$sources/slash-input.out"
+ln -s README.md/../README.md "$sources/dots-input.out"
+printf 'Keep me.\n' > "$sources/linked.crv"
+ln "$sources/linked.crv" "$sources/hard.out"
+for fmt in $formats; do
+  refuses_source "--$fmt to a symlink to b.crv/ is refused" 1 b.crv "Carve source file: slash-source.out -> b.crv" "--$fmt" README.md slash-source.out
+  refuses_source "--$fmt to a symlink to the input with a slash is refused" 1 README.md "overwrite the input: slash-input.out" "--$fmt" README.md slash-input.out
+  refuses_source "--$fmt to a symlink through a file is refused" 1 README.md "dots-input.out" "--$fmt" README.md dots-input.out
+  # The PDF is a new file under the old name, so it leaves other hard links alone.
+  [ "$fmt" = pdf ] || refuses_source "--$fmt to a hard link of another source is refused" 1 linked.crv "more than one name: hard.out" "--$fmt" README.md hard.out
+done
+printf '#!/bin/sh\nexit 1\n' > "$sources/readlink"; chmod +x "$sources/readlink"
+PATH="$sources:$PATH" refuses_source "an output link that cannot be read is refused" 1 b.crv "cannot resolve the output link: one-hop.out" --md README.md one-hop.out
+refuses_source "a missing .crv is no output either" 1 b.crv "Carve source file: new.crv" --md README.md new.crv
+[ ! -e "$sources/new.crv" ] && ok "the refused output is not created" || bad "the refused output is not created"
+printf 'Keep me.\n' > "$sources/other.md"
+ln "$sources/other.md" "$sources/a.txt"
+refuses_source "a batch output that is a hard link to another input is refused" 1 other.md "overwrite the input: ./a.txt" --txt --out-dir . a.crv other.md
+mkdir -p "$sources/watched"
+refuses_source "--watch --out-dir takes no second name" 2 watched/a.txt "takes one input" --txt --watch --out-dir watched a.crv watched/a.txt
+cp "$sources/a.crv" "$sources/twice.crv"
+refuses_source "--watch refuses its input as a second .crv" 2 twice.crv "takes one input" --txt --watch twice.crv twice.crv
+refuses_source "--watch into a missing directory fails as a build" 1 b.crv "output directory does not exist: no/x.txt" --txt --watch a.crv no/x.txt
+grep -q 'takes one input' "$sources/log" && bad "and does not blame the inputs" || ok "and does not blame the inputs"
+ln -s -- -notes.txt "$sources/dash.txt"; printf 'Old.\n' > "$sources/-notes.txt"
+if (cd "$sources" && "$HERE/crv2pdf.sh" --txt a.crv dash.txt) > /dev/null 2>&1 && grep -q 'Input' "$sources/-notes.txt"; then
+  ok "a link to a name with a leading hyphen works"; else bad "a link to a name with a leading hyphen works"; fi
+if (cd "$sources" && "$HERE/crv2pdf.sh" --md a.crv b.crv) > /dev/null 2>&1 && [ -s "$sources/a.md" ] && [ -s "$sources/b.md" ]; then
+  ok "a.crv b.crv are two inputs"; else bad "a.crv b.crv are two inputs"; fi
+if (cd "$sources" && "$HERE/crv2pdf.sh" --html --out-dir out README.md b.crv a.carve) > /dev/null 2>&1 && [ -s "$sources/out/b.html" ] && [ -s "$sources/out/a.html" ]; then
+  ok "--out-dir takes inputs of any type"; else bad "--out-dir takes inputs of any type"; fi
+
 # A browser that is missing or cannot start leaves no temporary profile.
 if python3 -c 'import websocket' 2>/dev/null; then
   py="$(command -v python3)"

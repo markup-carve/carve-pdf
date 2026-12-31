@@ -209,6 +209,9 @@ elif [ ${#POS[@]} -gt 1 ]; then
   [ $ALL_CRV -eq 1 ] && BATCH=1
 fi
 
+INPUTS=("${POS[0]}")
+[ "$BATCH" = "0" ] || [ "$WATCH" = "1" ] || INPUTS=("${POS[@]}")
+
 if [ "$BATCH" = "0" ] && [ "$WATCH" = "0" ] && [ ${#POS[@]} -gt 2 ]; then
   echo "crv2pdf: too many arguments: one input and an optional output (several inputs must all be .crv)" >&2
   usage
@@ -270,14 +273,46 @@ render() {  # render() <in> <format> -> writes $WORK/frag and $WORK/deps
   esac
 }
 
+refuse_source_output() {  # refuse_source_output <output>: 2 for a Carve source, 1 for any other refusal
+  local out="$1" path="$1" named="$1" source target hops=0
+  # Every hop is checked by hand: `realpath` fails on a missing target on macOS.
+  while :; do
+    # The Python writers drop a trailing slash, so the checks must not be stopped by one.
+    while [[ "$path" == */ || "$path" == */. ]]; do path="${path%.}"; path="${path%/}"; done
+    [ "$path" = "$out" ] || named="$out -> $path"
+    for source in "${INPUTS[@]}"; do
+      if [ "$source" -ef "$path" ]; then echo "crv2pdf: output would overwrite the input: $out (name another output file)" >&2; return 1; fi
+    done
+    case "$path" in
+      *.[cC][rR][vV]|*.[cC][aA][rR][vV][eE])
+        echo "crv2pdf: output cannot be a Carve source file: $named (name another output file, or use --out-dir for several inputs)" >&2
+        return 2 ;;
+    esac
+    if [ ! -d "$(dirname -- "$path")" ]; then echo "crv2pdf: output directory does not exist: $named" >&2; return 1; fi
+    [ -L "$path" ] || break
+    if [ "$hops" -ge 40 ] || ! target="$(readlink -- "$path")"; then echo "crv2pdf: cannot resolve the output link: $out" >&2; return 1; fi
+    case "$target" in /*) ;; *) [[ "$path" != */* ]] || target="${path%/*}/$target" ;; esac
+    path="$target"
+    hops=$((hops + 1))
+  done
+  # `cp` writes through a hard link, and its other name may be a source. PDF and static HTML replace the file.
+  if [ "$FORMAT" != pdf ] && [ "$STATIC" = 0 ] && [ -f "$out" ] &&
+     [ "$(stat -Lc %h "$out" 2>/dev/null || stat -Lf %l "$out" 2>/dev/null)" != 1 ]; then
+    echo "crv2pdf: output is a file with more than one name: $out (a hard link, name another output file)" >&2
+    return 1
+  fi
+}
+
 build_one() {  # build_one <input.crv> <output>
   local in="$1" out="$2"
   META_FILE=""
   if [ ! -f "$in" ]; then echo "crv2pdf: input not found: $in" >&2; return 1; fi
   if [ ! -r "$in" ]; then echo "crv2pdf: cannot read input: $in" >&2; return 1; fi
   if [ ! -d "$(dirname "$out")" ]; then echo "crv2pdf: output directory does not exist: $(dirname "$out")" >&2; return 1; fi
+  # A trailing slash hides a file from the checks below, but publish_pdf.py resolves it away.
+  case "$out" in */) echo "crv2pdf: output path is a directory: $out" >&2; return 1 ;; esac
   if [ -d "$out" ]; then echo "crv2pdf: output path is a directory: $out" >&2; return 1; fi
-  if [ "$in" -ef "$out" ]; then echo "crv2pdf: output would overwrite the input: $out (name another output file)" >&2; return 1; fi
+  refuse_source_output "$out" || return 1
 
   # Every step returns explicitly: batch mode calls this as `build_one ... || rc=1`,
   # and a function called in an `||` list runs with `set -e` switched off.
@@ -383,8 +418,15 @@ out_for() {  # out_for <input> -> derived output path
 # --- watch mode -------------------------------------------------------------
 if [ "$WATCH" = "1" ]; then
   [ ${#POS[@]} -le 2 ] || { echo "crv2pdf: --watch takes one input (and an optional output)" >&2; exit 2; }
+  # With --out-dir a second name is no output, and the derived output could replace it.
+  if [ -n "$OUT_DIR" ] && [ ${#POS[@]} -eq 2 ]; then echo "crv2pdf: --watch takes one input" >&2; exit 2; fi
   # Without --watch, a second .crv is another input; here it would be overwritten.
-  case "${POS[1]:-}" in *.crv) echo "crv2pdf: --watch takes one input, and the output cannot be a .crv file: ${POS[1]}" >&2; exit 2 ;; esac
+  if [ ${#POS[@]} -eq 2 ]; then
+    refused=0; refuse_source_output "${POS[1]}" || refused=$?
+    if [ "$refused" != 0 ]; then case "${POS[1]}" in *.[cC][rR][vV]|*.[cC][aA][rR][vV][eE]) refused=2 ;; esac; fi
+    if [ "$refused" = 2 ]; then echo "crv2pdf: --watch takes one input" >&2; fi
+    [ "$refused" = 0 ] || exit "$refused"
+  fi
   IN="${POS[0]}"
   OUT="$(out_for "$IN")"; [ -n "$OUT_DIR" ] || OUT="${POS[1]:-$OUT}"
   build_one "$IN" "$OUT" || exit 1

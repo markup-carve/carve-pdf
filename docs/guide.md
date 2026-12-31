@@ -39,13 +39,17 @@ on the HTML consumer. D2 remains unrendered because it cannot run offline.
 
 **Batch.** Pass several `.crv` files (or set `--out-dir DIR`) to render each; outputs
 are named `<basename>.<fmt>` beside the input or in `--out-dir`. Inputs with the
-same basename are rejected before rendering when `--out-dir` is set.
+same basename are rejected before rendering when `--out-dir` is set. Without
+`--out-dir`, a second name that is not part of an all-`.crv` list is the output file.
+
+An output that is a `.crv` or `.carve` file, in any letter case, or a link to one is
+refused, so `crv2pdf README.md b.crv` stops. Use `--out-dir` to render both.
 
 **Watch.** `--watch <input>` builds once, then rebuilds on every change. Uses
 `inotifywait` when available (event-driven), else a 1s mtime poll - no extra deps.
 It also rebuilds when a file the document includes changes. An include that did not
 resolve is not watched, so creating the missing file needs a save of the input.
-It takes one input; a second `.crv` name is refused.
+It takes one input; a second `.crv` or `.carve` name is refused.
 
 **Includes.** `{{ path }}` directives expand before rendering, in every output format.
 Paths resolve against the file that writes them, and nothing outside the containment
