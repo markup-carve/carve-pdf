@@ -418,9 +418,12 @@ out_for() {  # out_for <input> -> derived output path
 # --- watch mode -------------------------------------------------------------
 if [ "$WATCH" = "1" ]; then
   [ ${#POS[@]} -le 2 ] || { echo "crv2pdf: --watch takes one input (and an optional output)" >&2; exit 2; }
+  # With --out-dir a second name is no output, and the derived output could replace it.
+  if [ -n "$OUT_DIR" ] && [ ${#POS[@]} -eq 2 ]; then echo "crv2pdf: --watch takes one input" >&2; exit 2; fi
   # Without --watch, a second .crv is another input; here it would be overwritten.
   if [ ${#POS[@]} -eq 2 ]; then
     refused=0; refuse_source_output "${POS[1]}" || refused=$?
+    if [ "$refused" != 0 ]; then case "${POS[1]}" in *.[cC][rR][vV]|*.[cC][aA][rR][vV][eE]) refused=2 ;; esac; fi
     if [ "$refused" = 2 ]; then echo "crv2pdf: --watch takes one input" >&2; fi
     [ "$refused" = 0 ] || exit "$refused"
   fi

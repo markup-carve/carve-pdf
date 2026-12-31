@@ -602,6 +602,10 @@ refuses_source "a missing .crv is no output either" 1 b.crv "Carve source file: 
 printf 'Keep me.\n' > "$sources/other.md"
 ln "$sources/other.md" "$sources/a.txt"
 refuses_source "a batch output that is a hard link to another input is refused" 1 other.md "overwrite the input: ./a.txt" --txt --out-dir . a.crv other.md
+mkdir -p "$sources/watched"
+refuses_source "--watch --out-dir takes no second name" 2 watched/a.txt "takes one input" --txt --watch --out-dir watched a.crv watched/a.txt
+cp "$sources/a.crv" "$sources/twice.crv"
+refuses_source "--watch refuses its input as a second .crv" 2 twice.crv "takes one input" --txt --watch twice.crv twice.crv
 refuses_source "--watch into a missing directory fails as a build" 1 b.crv "output directory does not exist: no/x.txt" --txt --watch a.crv no/x.txt
 grep -q 'takes one input' "$sources/log" && bad "and does not blame the inputs" || ok "and does not blame the inputs"
 ln -s -- -notes.txt "$sources/dash.txt"; printf 'Old.\n' > "$sources/-notes.txt"
