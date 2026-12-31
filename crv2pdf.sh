@@ -209,6 +209,9 @@ elif [ ${#POS[@]} -gt 1 ]; then
   [ $ALL_CRV -eq 1 ] && BATCH=1
 fi
 
+INPUTS=("${POS[0]}")
+[ "$BATCH" = "0" ] || INPUTS=("${POS[@]}")
+
 if [ "$BATCH" = "0" ] && [ "$WATCH" = "0" ] && [ ${#POS[@]} -gt 2 ]; then
   echo "crv2pdf: too many arguments: one input and an optional output (several inputs must all be .crv)" >&2
   usage
@@ -270,14 +273,41 @@ render() {  # render() <in> <format> -> writes $WORK/frag and $WORK/deps
   esac
 }
 
+source_output() {  # source_output <output>: prints the Carve source this output names or links to
+  local path="$1" target hops=0
+  # Every hop is checked by hand: `realpath` fails on a missing target on macOS.
+  while :; do
+    case "$path" in *.[cC][rR][vV]|*.[cC][aA][rR][vV][eE]) printf '%s\n' "$path"; return 0 ;; esac
+    [ -L "$path" ] && [ "$hops" -lt 40 ] || return 1
+    target="$(readlink "$path")" || return 1
+    case "$target" in /*) ;; *) [[ "$path" != */* ]] || target="${path%/*}/$target" ;; esac
+    path="$target"
+    hops=$((hops + 1))
+  done
+}
+
+refuse_source_output() {  # refuse_source_output <output>: fails when it is a Carve source
+  local source named="$1"
+  source="$(source_output "$1")" || return 0
+  [ "$source" = "$1" ] || named="$1 -> $source"
+  echo "crv2pdf: output cannot be a Carve source file: $named (name another output file, or use --out-dir for several inputs)" >&2
+  return 1
+}
+
 build_one() {  # build_one <input.crv> <output>
   local in="$1" out="$2"
   META_FILE=""
   if [ ! -f "$in" ]; then echo "crv2pdf: input not found: $in" >&2; return 1; fi
   if [ ! -r "$in" ]; then echo "crv2pdf: cannot read input: $in" >&2; return 1; fi
   if [ ! -d "$(dirname "$out")" ]; then echo "crv2pdf: output directory does not exist: $(dirname "$out")" >&2; return 1; fi
+  # A trailing slash hides a file from the checks below, but publish_pdf.py resolves it away.
+  case "$out" in */) echo "crv2pdf: output path is a directory: $out" >&2; return 1 ;; esac
   if [ -d "$out" ]; then echo "crv2pdf: output path is a directory: $out" >&2; return 1; fi
-  if [ "$in" -ef "$out" ]; then echo "crv2pdf: output would overwrite the input: $out (name another output file)" >&2; return 1; fi
+  local source
+  for source in "${INPUTS[@]}"; do
+    if [ "$source" -ef "$out" ]; then echo "crv2pdf: output would overwrite the input: $out (name another output file)" >&2; return 1; fi
+  done
+  refuse_source_output "$out" || return 1
 
   # Every step returns explicitly: batch mode calls this as `build_one ... || rc=1`,
   # and a function called in an `||` list runs with `set -e` switched off.
@@ -384,7 +414,10 @@ out_for() {  # out_for <input> -> derived output path
 if [ "$WATCH" = "1" ]; then
   [ ${#POS[@]} -le 2 ] || { echo "crv2pdf: --watch takes one input (and an optional output)" >&2; exit 2; }
   # Without --watch, a second .crv is another input; here it would be overwritten.
-  case "${POS[1]:-}" in *.crv) echo "crv2pdf: --watch takes one input, and the output cannot be a .crv file: ${POS[1]}" >&2; exit 2 ;; esac
+  if [ ${#POS[@]} -eq 2 ] && ! refuse_source_output "${POS[1]}"; then
+    echo "crv2pdf: --watch takes one input" >&2
+    exit 2
+  fi
   IN="${POS[0]}"
   OUT="$(out_for "$IN")"; [ -n "$OUT_DIR" ] || OUT="${POS[1]:-$OUT}"
   build_one "$IN" "$OUT" || exit 1

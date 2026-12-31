@@ -19,10 +19,10 @@ carve-pdf no longer overwrites your source files by mistake, prints charts, imag
 
 - Print the closing quote of `"Note:"` as a closing quote, not an opening one (#107).
 - Number `::: steps` from the start number of their list instead of from 1 (#107).
-- Keep table captions in `--txt` output, and write `--md` footnote labels without spaces so that other Markdown tools resolve them (#107).
+- Keep the title of a list table in `--txt` output, and write `--md` footnote labels without spaces so that other Markdown tools resolve them (#107).
 - Update `parse5` in the JavaScript engine for GHSA-wp8c-jm64-5g84 (#107).
 - Stop before rendering when the output file is the input, as in `crv2pdf --md README.md`. The source used to be replaced with the rendered text (#99).
-- Refuse a second `.crv` file with `--watch`. It was taken as the output name and overwritten (#105).
+- Refuse an output that is a `.crv` or `.carve` file, or a link to one, as in `crv2pdf README.md b.crv` or a second file with `--watch`. That file used to be overwritten (#105, #108).
 - Remove the temporary browser profile when Chrome is missing or does not start (#99).
 - Read empty frontmatter values, such as a bare `footer:` or an `author:` key with a list below it, instead of stopping with an error. A comma inside a quoted list item no longer splits the item (#100).
 - Write the frontmatter `description` as the page's description metadata (#100).
