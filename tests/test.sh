@@ -602,6 +602,11 @@ refuses_source "a missing .crv is no output either" 1 b.crv "Carve source file: 
 printf 'Keep me.\n' > "$sources/other.md"
 ln "$sources/other.md" "$sources/a.txt"
 refuses_source "a batch output that is a hard link to another input is refused" 1 other.md "overwrite the input: ./a.txt" --txt --out-dir . a.crv other.md
+refuses_source "--watch into a missing directory fails as a build" 1 b.crv "output directory does not exist: no/x.txt" --txt --watch a.crv no/x.txt
+grep -q 'takes one input' "$sources/log" && bad "and does not blame the inputs" || ok "and does not blame the inputs"
+ln -s -- -notes.txt "$sources/dash.txt"; printf 'Old.\n' > "$sources/-notes.txt"
+if (cd "$sources" && "$HERE/crv2pdf.sh" --txt a.crv dash.txt) > /dev/null 2>&1 && grep -q 'Input' "$sources/-notes.txt"; then
+  ok "a link to a name with a leading hyphen works"; else bad "a link to a name with a leading hyphen works"; fi
 if (cd "$sources" && "$HERE/crv2pdf.sh" --md a.crv b.crv) > /dev/null 2>&1 && [ -s "$sources/a.md" ] && [ -s "$sources/b.md" ]; then
   ok "a.crv b.crv are two inputs"; else bad "a.crv b.crv are two inputs"; fi
 if (cd "$sources" && "$HERE/crv2pdf.sh" --html --out-dir out README.md b.crv a.carve) > /dev/null 2>&1 && [ -s "$sources/out/b.html" ] && [ -s "$sources/out/a.html" ]; then

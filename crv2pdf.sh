@@ -210,7 +210,7 @@ elif [ ${#POS[@]} -gt 1 ]; then
 fi
 
 INPUTS=("${POS[0]}")
-[ "$BATCH" = "0" ] || INPUTS=("${POS[@]}")
+[ "$BATCH" = "0" ] || [ "$WATCH" = "1" ] || INPUTS=("${POS[@]}")
 
 if [ "$BATCH" = "0" ] && [ "$WATCH" = "0" ] && [ ${#POS[@]} -gt 2 ]; then
   echo "crv2pdf: too many arguments: one input and an optional output (several inputs must all be .crv)" >&2
@@ -273,7 +273,7 @@ render() {  # render() <in> <format> -> writes $WORK/frag and $WORK/deps
   esac
 }
 
-refuse_source_output() {  # refuse_source_output <output>: fails when writing it could replace a source
+refuse_source_output() {  # refuse_source_output <output>: 2 for a Carve source, 1 for any other refusal
   local out="$1" path="$1" named="$1" source target hops=0
   # Every hop is checked by hand: `realpath` fails on a missing target on macOS.
   while :; do
@@ -286,11 +286,11 @@ refuse_source_output() {  # refuse_source_output <output>: fails when writing it
     case "$path" in
       *.[cC][rR][vV]|*.[cC][aA][rR][vV][eE])
         echo "crv2pdf: output cannot be a Carve source file: $named (name another output file, or use --out-dir for several inputs)" >&2
-        return 1 ;;
+        return 2 ;;
     esac
-    if [ ! -d "$(dirname "$path")" ]; then echo "crv2pdf: output directory does not exist: $named" >&2; return 1; fi
+    if [ ! -d "$(dirname -- "$path")" ]; then echo "crv2pdf: output directory does not exist: $named" >&2; return 1; fi
     [ -L "$path" ] || break
-    if [ "$hops" -ge 40 ] || ! target="$(readlink "$path")"; then echo "crv2pdf: cannot resolve the output link: $out" >&2; return 1; fi
+    if [ "$hops" -ge 40 ] || ! target="$(readlink -- "$path")"; then echo "crv2pdf: cannot resolve the output link: $out" >&2; return 1; fi
     case "$target" in /*) ;; *) [[ "$path" != */* ]] || target="${path%/*}/$target" ;; esac
     path="$target"
     hops=$((hops + 1))
@@ -419,9 +419,10 @@ out_for() {  # out_for <input> -> derived output path
 if [ "$WATCH" = "1" ]; then
   [ ${#POS[@]} -le 2 ] || { echo "crv2pdf: --watch takes one input (and an optional output)" >&2; exit 2; }
   # Without --watch, a second .crv is another input; here it would be overwritten.
-  if [ ${#POS[@]} -eq 2 ] && ! refuse_source_output "${POS[1]}"; then
-    echo "crv2pdf: --watch takes one input" >&2
-    exit 2
+  if [ ${#POS[@]} -eq 2 ]; then
+    refused=0; refuse_source_output "${POS[1]}" || refused=$?
+    if [ "$refused" = 2 ]; then echo "crv2pdf: --watch takes one input" >&2; fi
+    [ "$refused" = 0 ] || exit "$refused"
   fi
   IN="${POS[0]}"
   OUT="$(out_for "$IN")"; [ -n "$OUT_DIR" ] || OUT="${POS[1]:-$OUT}"
