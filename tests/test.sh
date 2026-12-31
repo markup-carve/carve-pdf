@@ -583,6 +583,20 @@ for fmt in $formats; do
     refuses_source "--$fmt --watch a.crv $second is refused" 2 "${second/two-hops.out/b.crv}" "$second" "--$fmt" --watch a.crv "$second"
   done
 done
+ln -s b.crv/ "$sources/slash-source.out"
+ln -s README.md/ "$sources/slash-input.out"
+ln -s README.md/../README.md "$sources/dots-input.out"
+printf 'Keep me.\n' > "$sources/linked.crv"
+ln "$sources/linked.crv" "$sources/hard.out"
+for fmt in $formats; do
+  refuses_source "--$fmt to a symlink to b.crv/ is refused" 1 b.crv "Carve source file: slash-source.out -> b.crv" "--$fmt" README.md slash-source.out
+  refuses_source "--$fmt to a symlink to the input with a slash is refused" 1 README.md "overwrite the input: slash-input.out" "--$fmt" README.md slash-input.out
+  refuses_source "--$fmt to a symlink through a file is refused" 1 README.md "dots-input.out" "--$fmt" README.md dots-input.out
+  # The PDF is a new file under the old name, so it leaves other hard links alone.
+  [ "$fmt" = pdf ] || refuses_source "--$fmt to a hard link of another source is refused" 1 linked.crv "more than one name: hard.out" "--$fmt" README.md hard.out
+done
+printf '#!/bin/sh\nexit 1\n' > "$sources/readlink"; chmod +x "$sources/readlink"
+PATH="$sources:$PATH" refuses_source "an output link that cannot be read is refused" 1 b.crv "cannot resolve the output link: one-hop.out" --md README.md one-hop.out
 refuses_source "a missing .crv is no output either" 1 b.crv "Carve source file: new.crv" --md README.md new.crv
 [ ! -e "$sources/new.crv" ] && ok "the refused output is not created" || bad "the refused output is not created"
 printf 'Keep me.\n' > "$sources/other.md"
