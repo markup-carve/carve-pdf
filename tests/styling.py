@@ -168,6 +168,25 @@ class Styling(unittest.TestCase):
         out = subprocess.check_output(["python3", str(HERE / "lib" / "meta.py"), str(doc)], text=True)
         self.assertEqual(json.loads(out)["pdf"], {"accent": "#0a5", "line-height": "1.5"})
 
+    def test_quoted_frontmatter_values_are_unescaped(self):
+        cases = {
+            r'"Project \"North\""': 'Project "North"',
+            r'"Ann \"Ace\" Li" # note': 'Ann "Ace" Li',
+            r'"C:\\docs\\" ': "C:\\docs\\",
+            r'"caf\u00e9 \ud83d\ude00 \x41 \ud83d \q"': "café \U0001f600 A \ufffd \\q",
+            "'it''s \\n'": "it's \\n",
+            '"a" and "b"': '"a" and "b"',
+            r"""["Li \"Ace\", Wei", 'O''Brien, A', x]""": ['Li "Ace", Wei', "O'Brien, A", "x"],
+            '""': "",
+            '"open': '"open',
+        }
+        doc = self.root / "doc.crv"
+        for value, expected in cases.items():
+            for opener, sep in (("---", ":"), ("---toml", " =")):
+                doc.write_text(f"{opener}\ntitle{sep} {value}\n---\n", encoding="utf-8")
+                out = subprocess.check_output(["python3", str(HERE / "lib" / "meta.py"), str(doc)], text=True)
+                self.assertEqual(json.loads(out), {"title": expected}, value)
+
     def test_footer_cannot_end_style_element(self):
         html, _ = self.wrap({"footer": '</style><script>alert(1)</script>'})
         self.assertNotIn('</style><script>alert(1)', html)
